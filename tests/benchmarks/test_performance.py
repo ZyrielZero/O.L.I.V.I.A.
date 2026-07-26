@@ -117,6 +117,14 @@ async def test_memory_search_latency_under_100ms(live_memory_service):
         "Test AI response"
     )
 
+    # Warm the sentence-transformers model before timing anything. The assertion
+    # is about steady-state search latency, but whichever test touches the
+    # embedder first also pays its lazy load and first-batch cost - measured at
+    # ~1.1 s. Which test that is depends on collection order and on which live_*
+    # fixtures skipped, so without this warm-up the assertion fails
+    # intermittently and for a reason that has nothing to do with search.
+    await live_memory_service.get_relevant_context("warmup query")
+
     # Measure search time
     start_time = time.time()
     await live_memory_service.get_relevant_context("test query")
