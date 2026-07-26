@@ -218,10 +218,12 @@ jobs:
       # - transformers PYSEC-2026-2290: fixed in 5.5.0. Same 5.x major bump as
       #   above, same gate — validate against ChatterBox on the 4080-class
       #   hardware first. Re-check when that validation happens (Sprint 2).
-      # - diffusers 0.29.0 (PYSEC-2026-40, PYSEC-2026-41): fixed in 0.38.0.
+      # - diffusers 0.29.0 (PYSEC-2026-40, -41, -2446): fixed in 0.38.0.
       #   A ChatterBox transitive dependency, never imported by OLIVIA itself;
       #   a nine-minor jump has to move with the transformers bump, not ahead
-      #   of it. Re-check alongside PYSEC-2026-2290.
+      #   of it. Re-check alongside PYSEC-2026-2290. -2446 appeared between two
+      #   runs eight minutes apart, which is the argument for pinning the audit
+      #   to a decision about the package rather than to a list of IDs.
       #
       # --strict is off because +cpu/+cu torch wheels aren't on PyPI and can't
       # be audited; real findings still fail the job.
@@ -235,3 +237,4 @@ jobs:
           --ignore-vuln PYSEC-2026-2290
           --ignore-vuln PYSEC-2026-40
           --ignore-vuln PYSEC-2026-41
+          --ignore-vuln PYSEC-2026-2446
