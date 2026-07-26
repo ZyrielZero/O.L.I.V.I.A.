@@ -21,6 +21,9 @@ lora/
 data/memory_db/
 data/logs/
 data/settings.json
+# Raw per-turn latency rows. The committed record is the sweep report under
+# benchmarks/baselines/, not the log it was computed from.
+data/latency_log.jsonl
 logs/
 *.log
 outputs/*.wav

@@ -45,7 +45,12 @@ from olivia.api.routes.chat import (
     _fetch_memory_context,
     _store_conversation,
 )
-from olivia.observability.metrics import get_metrics
+from olivia.observability.metrics import (
+    TurnTimer,
+    get_metrics,
+    peak_vram_mb,
+    reset_peak_vram,
+)
 from olivia.text.sentence_buffer import SentenceBuffer
 from olivia.text.tts_sanitizer import sanitize_for_tts
 
@@ -79,6 +84,11 @@ class VoiceSession:
         self._speech_confirm = 0
         self._response_task: Optional[asyncio.Task] = None
         self._tts_playing = False
+        # perf_counter of the last chunk the VAD scored as speech. This is the
+        # `speech_end` origin: everything else in the turn is measured from the
+        # last voiced frame, not from the moment the silence window expired.
+        self._last_voiced_at: Optional[float] = None
+        self._turn: Optional[TurnTimer] = None  # marks for the in-flight turn
 
     # -- lifecycle -------------------------------------------------------------
 
@@ -115,6 +125,13 @@ class VoiceSession:
         kind = event.get("type")
         if kind == "ping":
             await self._send({"type": "pong"})
+        elif kind == "playback_start":
+            # The client heard the first audio buffer. Control frames are read
+            # by run() while _respond streams, so this normally lands before
+            # the turn row is committed; if it doesn't, the mark is absent
+            # rather than guessed.
+            if self._turn is not None:
+                self._turn.mark("playback_start")
         elif kind == "stop":
             await self._cancel_response()
             self._reset_capture()
@@ -170,6 +187,7 @@ class VoiceSession:
                 await self._send({"type": "speech_start"})
             self._silence_chunks = 0
             self._speech.append(chunk)
+            self._last_voiced_at = time.perf_counter()
             if len(self._speech) * chunk_s > MAX_UTTERANCE_S:
                 await self._end_utterance()
         elif self._speaking:
@@ -184,19 +202,39 @@ class VoiceSession:
         # Speech duration excludes the trailing silence chunks kept for STT context
         speech_chunks = len(self._speech) - self._silence_chunks
         audio = np.concatenate(self._speech) if self._speech else np.empty(0, np.float32)
+
+        # Capture both ends of the endpoint decision before _reset_capture
+        # clears them. The gap between these two marks is the VAD silence
+        # window - the largest single latency term in the pipeline and, until
+        # this existed, the only one nothing measured (Sprint 0 §3.1).
+        turn = TurnTimer()
+        if self._last_voiced_at is not None:
+            turn.mark("speech_end", self._last_voiced_at)
+        endpoint_decided = turn.mark("endpoint_decided")
         self._reset_capture()
 
         if speech_chunks * (CHUNK_SAMPLES / SAMPLE_RATE) < MIN_SPEECH_S:
             return
 
-        await self._cancel_response()
-        self._response_task = asyncio.create_task(self._respond(audio))
+        if (endpoint_ms := turn.elapsed_ms("endpoint_decided", "speech_end")) is not None:
+            get_metrics().record("endpoint_ms", endpoint_ms)
 
-    async def _respond(self, audio: np.ndarray) -> None:
+        await self._cancel_response()
+        self._response_task = asyncio.create_task(self._respond(audio, turn, endpoint_decided))
+
+    async def _respond(
+        self,
+        audio: np.ndarray,
+        turn: Optional[TurnTimer] = None,
+        utterance_end: Optional[float] = None,
+    ) -> None:
         """STT -> LLM -> TTS for one utterance; streams everything to the client."""
         container = get_container()
         stt, llm, tts = container.stt, container.llm, container.tts
-        utterance_end = time.perf_counter()
+        turn = turn if turn is not None else TurnTimer()
+        self._turn = turn
+        utterance_end = time.perf_counter() if utterance_end is None else utterance_end
+        reset_peak_vram()
 
         try:
             if not (stt and stt.is_initialized()):
@@ -204,7 +242,10 @@ class VoiceSession:
                 return
 
             text = await stt.transcribe_numpy(audio)
-            get_metrics().record("stt_ms", (time.perf_counter() - utterance_end) * 1000)
+            # Rolling stages stay measured from the endpoint decision so /health
+            # remains comparable with samples taken before the turn log existed;
+            # the TurnTimer rebases everything onto speech_end for the baseline.
+            get_metrics().record("stt_ms", (turn.mark("stt_done") - utterance_end) * 1000)
             if not text.strip():
                 return
             await self._send({"type": "transcript_final", "text": text})
@@ -220,7 +261,9 @@ class VoiceSession:
             mem_ctx = ""
             if container.memory:
                 mem_ctx = await _fetch_memory_context(container.memory, text)
-            get_metrics().record("memory_ms", (time.perf_counter() - utterance_end) * 1000)
+            get_metrics().record(
+                "memory_ms", (turn.mark("context_done") - utterance_end) * 1000
+            )
 
             sent_buf = SentenceBuffer()
             first_audio_sent = False
@@ -239,7 +282,8 @@ class VoiceSession:
                 if not first_audio_sent:
                     first_audio_sent = True
                     get_metrics().record(
-                        "voice_to_voice_ms", (time.perf_counter() - utterance_end) * 1000
+                        "voice_to_voice_ms",
+                        (turn.mark("tts_first_audio") - utterance_end) * 1000,
                     )
                     await self._send(
                         {
@@ -254,17 +298,36 @@ class VoiceSession:
                     (np.clip(pcm, -1.0, 1.0) * _INT16_MAX).astype(np.int16).tobytes()
                 )
 
+            first_sentence_sent = False
             async for tok in llm.chat_stream(message=text, context=mem_ctx or None):
                 if first_token is None:
-                    first_token = time.perf_counter()
+                    first_token = turn.mark("llm_first_token")
                     get_metrics().record("llm_ttft_ms", (first_token - llm_start) * 1000)
                 chunks.append(tok)
                 await self._send({"type": "token", "text": tok})
                 for sentence in sent_buf.add(tok):
+                    if not first_sentence_sent:
+                        first_sentence_sent = True
+                        # C2 turned first-audio latency into full-response
+                        # latency by never emitting sentence 1. This mark is
+                        # what would have made that visible.
+                        get_metrics().record(
+                            "first_sentence_ms",
+                            (turn.mark("first_sentence") - utterance_end) * 1000,
+                        )
                     await speak(sentence)
 
             get_metrics().record("llm_total_ms", (time.perf_counter() - llm_start) * 1000)
             if tail := sent_buf.flush():
+                if not first_sentence_sent:
+                    # A response short enough to carry no terminator arrives
+                    # entirely through flush(). Without this the whole class of
+                    # short answers would report no first_sentence at all.
+                    first_sentence_sent = True
+                    get_metrics().record(
+                        "first_sentence_ms",
+                        (turn.mark("first_sentence") - utterance_end) * 1000,
+                    )
                 await speak(tail)
 
             if first_audio_sent:
@@ -285,6 +348,19 @@ class VoiceSession:
                 await self._send({"type": "error", "message": str(e)})
             except Exception:
                 pass
+        finally:
+            # Commit even on error or barge-in: a turn that died halfway is
+            # exactly the turn worth having a row for. silence_end_s rides
+            # along so the sweep's three runs can share one log file and still
+            # be separable afterwards.
+            from olivia.api.services.settings import get_settings_service
+
+            turn.commit(
+                peak_vram_mb=peak_vram_mb(),
+                silence_end_s=get_settings_service().get().silence_end_s,
+            )
+            if self._turn is turn:
+                self._turn = None
 
     async def _barge_in(self) -> None:
         """User spoke over playback: kill the in-flight response (Phase 1.4)."""
