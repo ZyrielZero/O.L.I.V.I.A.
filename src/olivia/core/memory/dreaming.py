@@ -28,6 +28,33 @@ except ImportError:
 
     log = logging.getLogger("dream")
 
+
+def _parse_timestamp(meta: Optional[Dict[str, Any]]) -> Optional[datetime]:
+    """Best-effort conversation timestamp from a metadata dict.
+
+    Prefers the numeric ``ts_epoch`` written by SmartMemoryDB.add_conversation,
+    falling back to the ISO ``timestamp`` string that predates it. Returns None
+    when neither is usable, so callers decide what an undated row means rather
+    than silently treating it as "now".
+    """
+    if not meta:
+        return None
+
+    epoch = meta.get("ts_epoch")
+    if isinstance(epoch, (int, float)) and not isinstance(epoch, bool):
+        try:
+            return datetime.fromtimestamp(epoch)
+        except (OverflowError, OSError, ValueError):
+            pass
+
+    raw = meta.get("timestamp", "")
+    if raw:
+        try:
+            return datetime.fromisoformat(raw)
+        except (TypeError, ValueError):
+            pass
+    return None
+
 try:
     import ollama
 
@@ -408,29 +435,22 @@ class DreamingEngine:
         O(n) Python-side filtering -> O(1) database-side filtering
         """
         try:
-            # Build where clause for ChromaDB server-side filtering
-            # This avoids fetching all conversations and filtering in Python
-            where_clause: Optional[Dict[str, Any]] = None
-            where_conditions: List[Dict[str, Any]] = []
+            # Server-side filter: exclude already-dreamed rows BEFORE the limit
+            # is applied. This is the filter that matters - with it applied in
+            # Python instead, the first N rows are fetched, marked dreamed, and
+            # then re-fetched and discarded on every later run, forever, while
+            # logging "No conversations to process".
+            #
+            # The age threshold is deliberately NOT part of the where clause.
+            # ChromaDB rejects string operands for $lt (it wants an int/float),
+            # which is what made this whole path throw and fall through to the
+            # fallback. The numeric ts_epoch below is the fix for that - but a
+            # metadata $lt also EXCLUDES rows that lack the key, so filtering on
+            # it server-side would silently skip every conversation written
+            # before ts_epoch existed. Age is applied in Python instead, where
+            # a missing key can fall back to the ISO timestamp.
+            where_clause: Dict[str, Any] = {"dreamed": {"$ne": True}}
 
-            # Filter out already-dreamed conversations
-            where_conditions.append({"dreamed": {"$ne": True}})
-
-            # Filter by age threshold if specified
-            if age_threshold_hours > 0:
-                threshold_time = datetime.now() - timedelta(hours=age_threshold_hours)
-                threshold_iso = threshold_time.isoformat()
-                # Only get conversations older than threshold
-                where_conditions.append({"timestamp": {"$lt": threshold_iso}})
-
-            # Combine conditions with $and if multiple
-            if len(where_conditions) == 1:
-                where_clause = where_conditions[0]
-            elif len(where_conditions) > 1:
-                where_clause = {"$and": where_conditions}
-
-            # Query with server-side filtering
-            # O(n) Python filtering -> O(log n) database filtering
             all_convos = self.memory.conversations.get(
                 limit=self.config.max_conversations_per_dream,
                 where=where_clause,
@@ -438,6 +458,10 @@ class DreamingEngine:
 
             if not all_convos or not all_convos.get("documents"):
                 return []
+
+            threshold = None
+            if age_threshold_hours > 0:
+                threshold = datetime.now() - timedelta(hours=age_threshold_hours)
 
             result = []
             documents = all_convos.get("documents", [])
@@ -449,33 +473,38 @@ class DreamingEngine:
                 meta = metadatas[i] if i < len(metadatas) else {}
                 conv_id = ids[i] if i < len(ids) else f"conv_{i}"
 
-                # Parse timestamp for grouping (cached in result dict)
-                timestamp = datetime.now()
-                if meta:
-                    timestamp_str = meta.get("timestamp", "")
-                    if timestamp_str:
-                        try:
-                            timestamp = datetime.fromisoformat(timestamp_str)
-                        except ValueError:
-                            pass
+                timestamp = _parse_timestamp(meta)
+                if threshold is not None and timestamp is not None and timestamp >= threshold:
+                    continue
 
                 result.append(
-                    {"id": conv_id, "document": doc, "metadata": meta, "timestamp": timestamp}
+                    {
+                        "id": conv_id,
+                        "document": doc,
+                        "metadata": meta,
+                        "timestamp": timestamp or datetime.now(),
+                    }
                 )
 
             return result
 
-        except Exception as e:
-            log.error(f"Error getting conversations: {e}")
-            # Fallback to original method if where clause fails
+        except (ValueError, KeyError, TypeError) as e:
+            # Narrowed from `except Exception`: a broad handler here swallowed a
+            # client-side validation error for months and made the starving
+            # fallback below look like normal operation.
+            log.warning(f"Filtered conversation query failed ({type(e).__name__}: {e})")
             return self._get_conversations_fallback(age_threshold_hours)
 
     def _get_conversations_fallback(self, age_threshold_hours: int) -> List[Dict[str, Any]]:
-        """Fallback method without where clause (for older ChromaDB versions)."""
+        """Fallback without a where clause, for stores that reject metadata filters.
+
+        Fetches unfiltered and filters in Python. The limit is applied AFTER
+        filtering, not before: fetching N rows and then discarding the dreamed
+        ones means that once the first N are marked, every later run re-fetches
+        the same N, discards all of them, and reports nothing to do - forever.
+        """
         try:
-            all_convos = self.memory.conversations.get(
-                limit=self.config.max_conversations_per_dream
-            )
+            all_convos = self.memory.conversations.get()
             if not all_convos or not all_convos.get("documents"):
                 return []
 
@@ -511,6 +540,8 @@ class DreamingEngine:
                 result.append(
                     {"id": conv_id, "document": doc, "metadata": meta, "timestamp": timestamp}
                 )
+                if len(result) >= self.config.max_conversations_per_dream:
+                    break
             return result
         except Exception as e:
             log.error(f"Error in fallback get_conversations: {e}")

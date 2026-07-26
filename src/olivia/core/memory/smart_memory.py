@@ -277,11 +277,16 @@ class SmartMemoryDB:
         conversation = f"User: {user_msg}\nAssistant: {ai_msg}"
         conv_id = self._gen_id("conv")
 
+        now = datetime.now()
         self.conversations.add(
             documents=[conversation],
             metadatas=[
                 {
-                    "timestamp": datetime.now().isoformat(),
+                    "timestamp": now.isoformat(),
+                    # Numeric mirror of `timestamp`. ChromaDB's comparison
+                    # operators reject string operands, so an ISO string cannot
+                    # be range-filtered server-side at all - see dreaming.py.
+                    "ts_epoch": now.timestamp(),
                     "user_msg_length": len(user_msg),
                     "ai_msg_length": len(ai_msg),
                 }

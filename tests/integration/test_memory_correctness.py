@@ -166,3 +166,106 @@ def test_search_all_prioritizes_facts_over_other_tiers(mem_db):
         # The second slot must never displace the fact; it belongs to a
         # lower-priority tier (summary or conversation, by recall)
         assert parts[1] != parts[0]
+
+
+# ===== Dream consolidation: query must not throw, fallback must not starve =====
+
+
+def _dreamer(mem_db, max_per_dream: int = 3):
+    """A DreamingEngine over the shared test DB, with a small batch size."""
+    from olivia.core.memory.dreaming import DreamConfig, DreamingEngine
+
+    return DreamingEngine(mem_db, DreamConfig(max_conversations_per_dream=max_per_dream))
+
+
+@pytest.mark.integration
+def test_get_conversations_does_not_fall_back_on_a_real_chromadb(mem_db):
+    """The primary filtered query must succeed, not throw into the fallback.
+
+    Regression: the where clause passed an ISO string to $lt, which ChromaDB
+    rejects client-side with ValueError. Every dream threw, was swallowed by a
+    broad handler, and silently used the starving fallback instead.
+    """
+    now = datetime.now()
+    for i in range(4):
+        _add_with_ts(mem_db.conversations, f"conversation {i}", now - timedelta(hours=48), i)
+
+    engine = _dreamer(mem_db)
+    called = []
+    engine._get_conversations_fallback = lambda *a, **kw: called.append(a) or []
+
+    convos = engine._get_conversations(age_threshold_hours=24)
+
+    assert not called, "primary query threw and fell back"
+    assert len(convos) == 3, f"expected the batch limit, got {len(convos)}"
+
+
+@pytest.mark.integration
+def test_age_threshold_still_excludes_recent_conversations(mem_db):
+    """Age filtering must survive moving out of the where clause."""
+    now = datetime.now()
+    _add_with_ts(mem_db.conversations, "ancient", now - timedelta(hours=48), 0)
+    _add_with_ts(mem_db.conversations, "just now", now, 1)
+
+    convos = _dreamer(mem_db)._get_conversations(age_threshold_hours=24)
+
+    docs = [c["document"] for c in convos]
+    assert "ancient" in docs
+    assert "just now" not in docs
+
+
+@pytest.mark.integration
+def test_legacy_rows_without_ts_epoch_are_still_dreamable(mem_db):
+    """Conversations written before ts_epoch existed must not be skipped.
+
+    A metadata $lt excludes documents that lack the key, so filtering age
+    server-side on ts_epoch would silently drop every pre-existing row.
+    """
+    old = datetime.now() - timedelta(hours=48)
+    _add_with_ts(mem_db.conversations, "written before ts_epoch existed", old, 0)
+
+    convos = _dreamer(mem_db)._get_conversations(age_threshold_hours=24)
+
+    assert [c["document"] for c in convos] == ["written before ts_epoch existed"]
+
+
+@pytest.mark.integration
+def test_consolidation_does_not_starve_after_the_first_batch(mem_db):
+    """Marking a batch dreamed must not hide every later batch.
+
+    Regression: the fallback applied `limit` before filtering already-dreamed
+    rows, so once the first N were marked, every later run re-fetched the same
+    N, discarded them all, and logged "No conversations to process" forever.
+    """
+    now = datetime.now()
+    for i in range(6):
+        _add_with_ts(mem_db.conversations, f"conversation {i}", now - timedelta(hours=48), i)
+
+    engine = _dreamer(mem_db, max_per_dream=3)
+
+    first = engine._get_conversations(age_threshold_hours=24)
+    assert len(first) == 3
+    engine._mark_as_dreamed(first)
+
+    second = engine._get_conversations(age_threshold_hours=24)
+    assert len(second) == 3, "second batch starved"
+    assert {c["id"] for c in first}.isdisjoint({c["id"] for c in second})
+
+    engine._mark_as_dreamed(second)
+    assert engine._get_conversations(age_threshold_hours=24) == []
+
+
+@pytest.mark.integration
+def test_fallback_filters_before_limiting(mem_db):
+    """Even the fallback path must not starve."""
+    now = datetime.now()
+    for i in range(6):
+        _add_with_ts(mem_db.conversations, f"conversation {i}", now - timedelta(hours=48), i)
+
+    engine = _dreamer(mem_db, max_per_dream=3)
+    first = engine._get_conversations_fallback(24)
+    assert len(first) == 3
+    engine._mark_as_dreamed(first)
+
+    second = engine._get_conversations_fallback(24)
+    assert len(second) == 3, "fallback starved: limit applied before filtering"
