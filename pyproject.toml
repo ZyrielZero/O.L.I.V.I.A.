@@ -114,7 +114,7 @@ target-version = "py311"
 exclude = ["tools/model_engineering/convert_hf_to_gguf.py"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "N", "W", "D"]
+select = ["E", "F", "I", "N", "W", "D", "BLE"]
 ignore = [
     "E501",   # line length is advisory; formatter handles it
     "D105",   # missing docstring in magic method — low value
@@ -129,3 +129,58 @@ convention = "google"
 "tests/**" = ["D"]
 "tools/**" = ["D"]
 "run_*.py" = ["D"]
+
+# ---------------------------------------------------------------------------
+# BLE001 (blind `except Exception`) allowlist — a DRAINING list, not a policy.
+#
+# Four of the six defects found in the July audit were the same shape: a wrong
+# assumption about a third-party contract, hidden by a handler broad enough to
+# swallow the evidence. `.total_mem` instead of `.total_memory`; a 1600-sample
+# window fed to a VAD that takes 512; an ISO string passed to a numeric `$lt`;
+# float32 audio handed to a detector that requires int16. None of them crashed.
+# All four degraded to a silent no-op while their own logs reported success.
+#
+# The rule is on so new code is gated from day one. The 147 pre-existing hits
+# are parked here per file rather than blanket-ignored, so the debt is visible
+# and countable. Delete an entry when you narrow that file's handlers — do not
+# add one. If a handler genuinely must be broad, keep it and log at WARNING
+# with the exception type, then use a `# noqa: BLE001` with a reason.
+#
+# Counts are as of this commit and will drift; the entry is what matters.
+# ---------------------------------------------------------------------------
+"src/olivia/api/services/tts.py" = ["BLE001"]             # 11
+"src/olivia/core/memory/dreaming.py" = ["BLE001"]         # 11
+"src/olivia/api/services/memory.py" = ["BLE001"]          # 10
+"src/olivia/api/app.py" = ["BLE001"]                      # 8
+"src/olivia/client/api_client.py" = ["BLE001"]            # 7
+"src/olivia/core/memory/fact_extractor.py" = ["BLE001"]   # 7
+"src/olivia/api/routes/chat.py" = ["BLE001"]              # 6
+"src/olivia/core/memory/smart_memory.py" = ["BLE001"]     # 6
+"src/olivia/core/speech/stt.py" = ["BLE001"]              # 6
+"src/olivia/core/speech/tts.py" = ["BLE001"]              # 6
+"src/olivia/experimental/wakeword.py" = ["BLE001"]        # 6
+"tools/bench.py" = ["BLE001"]                             # 6
+"src/olivia/client/voice_client.py" = ["BLE001"]          # 5
+"src/olivia/observability/logger.py" = ["BLE001"]         # 5
+"src/olivia/ui/app.py" = ["BLE001"]                       # 5
+"tools/eval/quality.py" = ["BLE001"]                      # 5
+"src/olivia/api/routes/memory.py" = ["BLE001"]            # 4
+"src/olivia/api/services/stt.py" = ["BLE001"]             # 4
+"src/olivia/api/services/tts_queue.py" = ["BLE001"]       # 4
+"tests/conftest.py" = ["BLE001"]                          # 3
+"src/olivia/api/services/llm.py" = ["BLE001"]             # 2
+"src/olivia/api/services/settings.py" = ["BLE001"]        # 2
+"src/olivia/ui/animations.py" = ["BLE001"]                # 2
+"src/olivia/ui/components/chat_display.py" = ["BLE001"]   # 2
+"tools/create_dpo_pairs.py" = ["BLE001"]                  # 2
+"tools/evaluate_personality.py" = ["BLE001"]              # 2
+"src/olivia/api/routes/health.py" = ["BLE001"]            # 1
+"src/olivia/api/routes/settings.py" = ["BLE001"]          # 1
+"src/olivia/api/routes/voice.py" = ["BLE001"]             # 1
+"src/olivia/audio/output.py" = ["BLE001"]                 # 1
+"src/olivia/audio/processing.py" = ["BLE001"]             # 1
+"src/olivia/core/llm/ollama_client.py" = ["BLE001"]       # 1
+"src/olivia/settings/character.py" = ["BLE001"]           # 1
+"src/olivia/ui/components/status_indicator.py" = ["BLE001"]# 1
+"src/olivia/ui/state.py" = ["BLE001"]                     # 1
+"tests/integration/test_service_lifecycle.py" = ["BLE001"]# 1
