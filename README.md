@@ -2,7 +2,7 @@
 
 **O**ffline **L**ocal **I**ntelligent **V**oice **I**nteractive **A**ssistant
 
-[![CI](https://github.com/ZyrielZero/O.L.I.V.I.A./actions/workflows/ci.yml/badge.svg)](https://github.com/ZyrielZero/O.L.I.V.I.A./actions/workflows/ci.yml)
+[![CI](https://github.com/ZyrielZero/OLIVIA/actions/workflows/ci.yml/badge.svg)](https://github.com/ZyrielZero/OLIVIA/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
 
@@ -58,7 +58,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full picture and
 Windows (`cmd`) — the primary development platform:
 
 ```bat
-git clone https://github.com/ZyrielZero/O.L.I.V.I.A..git
+git clone https://github.com/ZyrielZero/OLIVIA.git
 cd O.L.I.V.I.A.
 python -m venv .venv && .venv\Scripts\activate
 

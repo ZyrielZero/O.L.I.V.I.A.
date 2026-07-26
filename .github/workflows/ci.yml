@@ -19,26 +19,14 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
 
-    # The repository is named "O.L.I.V.I.A." - with a trailing period. Windows
-    # cannot create a directory whose name ends in a dot, so the default
-    # workspace path D:\a\O.L.I.V.I.A.\O.L.I.V.I.A. cannot exist and checkout
-    # fails before a single test runs. Checking out to a fixed, dot-free
-    # directory sidesteps it on both runners without renaming the repo.
-    defaults:
-      run:
-        working-directory: repo
-
     steps:
       - uses: actions/checkout@v4
-        with:
-          path: repo
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: "pip"
-          cache-dependency-path: repo/requirements*.txt
 
       - name: Install PortAudio (sounddevice runtime)
         # Linux only: the sounddevice wheel bundles PortAudio on Windows. The
@@ -68,9 +56,7 @@ jobs:
         if: always()
         with:
           name: coverage-report-${{ matrix.os }}
-          # Actions do not honour defaults.run.working-directory, so this path
-          # is relative to the workspace root, not to the checkout directory.
-          path: repo/coverage.xml
+          path: coverage.xml
 
       - name: Run smoke tests
         run: pytest tests/smoke/ -v --tb=short
@@ -221,6 +207,22 @@ jobs:
       #   server API; OLIVIA embeds chromadb via PersistentClient and never
       #   runs that server, so the vulnerable surface is absent (no fix
       #   version released yet — re-check when one lands)
+      #
+      # Re-triaged 2026-07-26, on the first CI run since 4 July. Three weeks of
+      # new advisories had landed against unchanged pins. Six were bumped in
+      # requirements*.txt rather than suppressed — python-dotenv, requests,
+      # pydantic-settings, pytest, setuptools, and python-multipart 0.0.21 →
+      # 0.0.31, that last one carrying five advisories against FastAPI's form
+      # parser. The two below are deferred for the reason the 3 July entries
+      # already give, not for a new one:
+      # - transformers PYSEC-2026-2290: fixed in 5.5.0. Same 5.x major bump as
+      #   above, same gate — validate against ChatterBox on the 4080-class
+      #   hardware first. Re-check when that validation happens (Sprint 2).
+      # - diffusers 0.29.0 (PYSEC-2026-40, PYSEC-2026-41): fixed in 0.38.0.
+      #   A ChatterBox transitive dependency, never imported by OLIVIA itself;
+      #   a nine-minor jump has to move with the transformers bump, not ahead
+      #   of it. Re-check alongside PYSEC-2026-2290.
+      #
       # --strict is off because +cpu/+cu torch wheels aren't on PyPI and can't
       # be audited; real findings still fail the job.
       - name: Audit dependencies
@@ -230,3 +232,6 @@ jobs:
           --ignore-vuln CVE-2026-1839
           --ignore-vuln CVE-2026-4372
           --ignore-vuln PYSEC-2026-311
+          --ignore-vuln PYSEC-2026-2290
+          --ignore-vuln PYSEC-2026-40
+          --ignore-vuln PYSEC-2026-41
