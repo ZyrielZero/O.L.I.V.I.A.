@@ -1,5 +1,11 @@
 # O.L.I.V.I.A. Master Plan v2
 
+> **Superseded for anything with a date on it.** `OLIVIA_Master_Reference_rev2.docx`
+> (26 Jul 2026) is the plan of record: the v1.0 Definition of Done, the five sprints, and
+> the Momentum Rules all live there, with corrections accumulating in `REV3_CORRECTIONS.md`
+> and per-sprint conclusions in `SPRINT_LOG.md`. This document remains accurate as the
+> engineering-state record of what landed through Phase 2 and as the standing-rules list.
+
 > Written 2026-07-03 against the fresh `O.L.I.V.I.A.` repo, after verifying in code what
 > actually landed. Supersedes the old master plan entirely — old phases -1 through 0.75, most
 > of Phase 1, and Phase 2 (memory/settings API) are DONE and verified. This plan starts from
@@ -310,8 +316,13 @@ references three removed files). Suite + ruff green after every group.
 
 ## Standing Rules (permanent)
 
-- Bench before and after anything touching a hot path; commit both JSONs; `bench_compare.py`
-  gates >10% regressions
+- Bench before and after anything touching a hot path; commit both JSONs. CI runs
+  `bench_compare.py` over the two newest committed results and fails on a >10% regression.
+  The GPU pipeline numbers themselves can only come from `tools/bench.py` on the dev
+  machine — the gate is on the results entering git, not on runner timings
+- Latency instrumentation lives in one vocabulary: `observability.metrics.STAGES` for the
+  rolling `/health` view, `TURN_MARKS` for the per-turn log. A stage recorded but not
+  declared is dropped silently — `tests/unit/test_metrics.py` fails the build instead
 - Coverage ratchet only goes up; raise `fail_under` after each phase that adds tests
 - Docstrings land with every touched file (D-rules enforce it)
 - Docs claims get verified against code before being marked done — three ghosts in the old

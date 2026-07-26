@@ -8,7 +8,16 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # The primary target is Windows 11 and CI had never run there. Sprint 1's
+    # STT fallback is onnx-asr's DirectML provider and Sprint 2's first gate is
+    # Pocket TTS's unofficial Windows support - both were assumptions about the
+    # only platform that ships. A fallback you have not executed is a hope.
+    # ubuntu stays the coverage-and-gate runner; windows is the honesty check.
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
 
     steps:
       - uses: actions/checkout@v4
@@ -20,6 +29,10 @@ jobs:
           cache: "pip"
 
       - name: Install PortAudio (sounddevice runtime)
+        # Linux only: the sounddevice wheel bundles PortAudio on Windows. The
+        # speech package imports sounddevice at module scope, so without this
+        # collection fails outright with "PortAudio library not found".
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libportaudio2
 
       - name: Assert requirements-ci.txt matches the pinned requirements
@@ -42,7 +55,7 @@ jobs:
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: coverage-report
+          name: coverage-report-${{ matrix.os }}
           path: coverage.xml
 
       - name: Run smoke tests
@@ -79,6 +92,34 @@ jobs:
         with:
           name: benchmark-results
           path: benchmark.json
+
+      # Momentum Rule 5 says every change lands with a before-and-after from
+      # the same harness, "compared by bench_compare.py in CI". It wasn't: the
+      # step above uploaded an artifact and stopped, while MASTER_PLAN claimed
+      # a 10% regression gate that no workflow invoked. A rule you don't
+      # enforce trains you to skim the rules.
+      #
+      # The GPU pipeline numbers can never be produced on a free Linux runner,
+      # so the gate is placed where it can genuinely fail instead: the moment
+      # two dev-machine results exist in the repository, the newest is compared
+      # against its predecessor. Timing gates on shared runners would be noise;
+      # this gates the numbers at the point they enter git.
+      - name: Compare the two newest committed bench results
+        run: |
+          python - <<'EOF'
+          import glob, subprocess, sys
+
+          results = sorted(glob.glob("benchmarks/results/*.json"))
+          if len(results) < 2:
+              print(f"{len(results)} committed result(s) - need 2 to compare, skipping")
+              sys.exit(0)
+
+          old, new = results[-2], results[-1]
+          print(f"comparing {old} -> {new}")
+          sys.exit(subprocess.run(
+              [sys.executable, "tools/bench_compare.py", old, new]
+          ).returncode)
+          EOF
 
   lint:
     runs-on: ubuntu-latest
