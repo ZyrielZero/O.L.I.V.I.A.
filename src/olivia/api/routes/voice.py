@@ -40,6 +40,11 @@ import numpy as np
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from olivia.api.container import get_container
+from olivia.api.routes.chat import (
+    _create_bg_task,
+    _fetch_memory_context,
+    _store_conversation,
+)
 from olivia.observability.metrics import get_metrics
 from olivia.text.sentence_buffer import SentenceBuffer
 from olivia.text.tts_sanitizer import sanitize_for_tts
@@ -208,6 +213,15 @@ class VoiceSession:
                 await self._send({"type": "error", "message": "LLM not ready"})
                 return
 
+            # Retrieve memory before generating, exactly as POST /api/chat does.
+            # Without this the voice path stored every conversation and read none
+            # of them back, so the flagship interaction was the one with no
+            # recall - DoD row 5 passed over HTTP and failed over the socket.
+            mem_ctx = ""
+            if container.memory:
+                mem_ctx = await _fetch_memory_context(container.memory, text)
+            get_metrics().record("memory_ms", (time.perf_counter() - utterance_end) * 1000)
+
             sent_buf = SentenceBuffer()
             first_audio_sent = False
             llm_start = time.perf_counter()
@@ -240,7 +254,7 @@ class VoiceSession:
                     (np.clip(pcm, -1.0, 1.0) * _INT16_MAX).astype(np.int16).tobytes()
                 )
 
-            async for tok in llm.chat_stream(message=text):
+            async for tok in llm.chat_stream(message=text, context=mem_ctx or None):
                 if first_token is None:
                     first_token = time.perf_counter()
                     get_metrics().record("llm_ttft_ms", (first_token - llm_start) * 1000)
@@ -259,8 +273,6 @@ class VoiceSession:
             await self._send({"type": "done"})
 
             if container.memory and chunks:
-                from olivia.api.routes.chat import _create_bg_task, _store_conversation
-
                 _create_bg_task(_store_conversation(container.memory, text, "".join(chunks)))
 
         except asyncio.CancelledError:

@@ -282,3 +282,96 @@ async def test_voice_session_barge_in_requires_confirmation():
         assert session._speaking
     finally:
         reset_container()
+
+
+# ===== Regression: the voice path must retrieve memory, not only store it =====
+
+
+def _stub_container_with_memory(captured: dict, transcript: str):
+    """Container whose LLM records the kwargs it was called with."""
+    from olivia.api.container import get_container
+
+    async def transcribe_numpy(arr):
+        return transcript
+
+    async def chat_stream(message, **kw):
+        captured["message"] = message
+        captured["context"] = kw.get("context")
+        for tok in ["Sure", "."]:
+            yield tok
+
+    async def synthesize_f32(text):
+        return np.full(240, 0.1, dtype=np.float32)
+
+    async def get_relevant_context(msg, n_results=3):
+        captured["queried"] = msg
+        return "[Background: user's cat is called Pico]"
+
+    async def add_conversation(user_msg, ai_msg, **kw):
+        return None
+
+    c = get_container()
+    c.stt = SimpleNamespace(transcribe_numpy=transcribe_numpy, is_initialized=lambda: True)
+    c.llm = SimpleNamespace(chat_stream=chat_stream)
+    c.tts = SimpleNamespace(
+        synthesize_f32=synthesize_f32,
+        is_initialized=lambda: True,
+        config=SimpleNamespace(sample_rate=24000),
+    )
+    c.memory = SimpleNamespace(
+        get_relevant_context=get_relevant_context,
+        add_conversation=add_conversation,
+    )
+    return c
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_voice_session_passes_memory_context_to_llm():
+    """The WebSocket path must fetch memory and pass it as context=.
+
+    Regression: /api/chat called _fetch_memory_context first, the socket did
+    not. Voice conversations were stored to memory and never retrieved, so a
+    fact from session 1 was recalled over HTTP and forgotten over voice.
+    """
+    from olivia.api.container import reset_container
+    from olivia.api.routes.voice import VoiceSession
+
+    captured: dict = {}
+    reset_container()
+    # >6 words, or _fetch_memory_context short-circuits greetings
+    _stub_container_with_memory(captured, "what is the name of my cat again")
+    try:
+        session = VoiceSession(_FakeWS())
+        session._vad_model = _fake_vad
+        await session._respond(np.full(16000, 0.5, dtype=np.float32))
+
+        assert captured["queried"] == "what is the name of my cat again"
+        assert captured["context"] == "[Background: user's cat is called Pico]"
+    finally:
+        reset_container()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_voice_session_survives_absent_memory():
+    """No memory service configured must not break the voice pipeline."""
+    from olivia.api.container import reset_container
+    from olivia.api.routes.voice import VoiceSession
+
+    captured: dict = {}
+    reset_container()
+    _stub_container_with_memory(captured, "what is the name of my cat again")
+    from olivia.api.container import get_container
+
+    get_container().memory = None
+    try:
+        ws = _FakeWS()
+        session = VoiceSession(ws)
+        session._vad_model = _fake_vad
+        await session._respond(np.full(16000, 0.5, dtype=np.float32))
+
+        assert captured["context"] is None
+        assert "done" in ws.event_types()
+    finally:
+        reset_container()
