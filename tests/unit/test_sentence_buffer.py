@@ -242,3 +242,67 @@ def test_sentence_buffer_question_mark():
 
     assert "How are you?" in sentences
     assert "What about you?" in sentences
+
+
+# ===== Regression: false-positive terminators must not block later sentences =====
+
+@pytest.mark.unit
+def test_leading_abbreviation_does_not_block_later_sentences():
+    """A leading abbreviation must not stall streaming for the whole response.
+
+    Regression: _extract_sentences aborted its scan on the first false-positive
+    terminator, so the earliest match ("Dr.") was re-found forever and every
+    genuine sentence end behind it was never emitted.
+    """
+    buffer = SentenceBuffer()
+    sentences = []
+
+    for token in "Dr. Smith went home. Then he slept. He woke up. He ate. ".split(" "):
+        sentences.extend(buffer.add(token + " "))
+
+    assert sentences == [
+        "Dr. Smith went home.",
+        "Then he slept.",
+        "He woke up.",
+        "He ate.",
+    ]
+    assert buffer.flush() is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "text",
+    [
+        "e.g. this one. And this. ",
+        "Go to https://example.com. Then call me. Okay. ",
+        "It costs 3.50 dollars. That is cheap. Really. ",
+    ],
+)
+def test_false_positive_terminators_still_stream(text):
+    """URLs, decimals and abbreviations must not stop streaming mid-response."""
+    buffer = SentenceBuffer()
+    sentences = []
+
+    for token in text.split(" "):
+        sentences.extend(buffer.add(token + " "))
+
+    assert sentences, f"nothing streamed for {text!r}"
+
+
+@pytest.mark.unit
+def test_force_flush_fires_when_only_false_positives_present():
+    """The max_length backstop must fire even once _has_terminator is True.
+
+    Regression: the force-flush branch was reachable only while
+    _has_terminator was False, so a buffer holding just a false-positive
+    terminator grew without bound.
+    """
+    config = SentenceBufferConfig()
+    buffer = SentenceBuffer(config)
+
+    sentences = list(buffer.add("Dr. "))
+    for _ in range(400):
+        sentences.extend(buffer.add("word "))
+
+    assert sentences, "force flush never fired"
+    assert len(buffer._buf) < config.max_length

@@ -50,6 +50,11 @@ _SPLIT_POINT_PATTERN = re.compile(r"(,|;|:| - | -- )")
 # Optimization: Pre-compiled regex for decimal detection at module level.
 _DECIMAL_END_PATTERN = re.compile(r"\d\.$")
 
+# A trailing lowercase single letter + period is a partial abbreviation or an
+# initial ("3 p." inside "3 p.m."), never a sentence end. Uppercase is already
+# excluded by the (?<![A-Z]) lookbehind in _end_pat, so this covers lowercase.
+_SINGLE_LETTER_END_PATTERN = re.compile(r"(?:^|[\s.])[a-z]\.$")
+
 
 @dataclass
 class SentenceBufferConfig:
@@ -97,6 +102,12 @@ class SentenceBuffer:
 
         yield from self._extract_sentences()
 
+        # Backstop: a buffer whose only terminators are false positives yields
+        # nothing above and would otherwise grow unbounded, because the branch
+        # that force-flushes is unreachable once _has_terminator is True.
+        if len(self._buf) >= self.cfg.max_length:
+            yield from self._force_flush()
+
     def _split_newlines(self) -> Generator[str, None, None]:
         parts = self._buf.split("\n")
         for p in parts[:-1]:
@@ -107,22 +118,26 @@ class SentenceBuffer:
         self._has_terminator = any(c in _SENTENCE_TERMINATORS for c in self._buf)
 
     def _extract_sentences(self) -> Generator[str, None, None]:
+        # `scan` advances past rejected candidates instead of aborting the loop.
+        # Restarting the search at 0 after a rejection would re-find the same
+        # false positive forever, so a leading "Dr." would block every genuine
+        # sentence end behind it for the rest of the response.
+        scan = 0
         while True:
-            m = self._end_pat.search(self._buf)
+            m = self._end_pat.search(self._buf, scan)
             if not m:
                 break
 
             end = m.end()
             cand = self._buf[:end].strip()
 
-            if self._is_false_pos(cand):
-                break
-
-            if len(cand) < self.cfg.min_length:
-                break
+            if self._is_false_pos(cand) or len(cand) < self.cfg.min_length:
+                scan = end
+                continue
 
             yield cand
             self._buf = self._buf[end:].lstrip()
+            scan = 0  # buffer shrank; candidates are re-derived from the front
 
         self._has_terminator = any(c in _SENTENCE_TERMINATORS for c in self._buf)
 
@@ -139,6 +154,9 @@ class SentenceBuffer:
         # Optimization: Use pre-compiled module-level pattern instead of re.search()
         # which compiles the pattern on every call.
         if _DECIMAL_END_PATTERN.search(text):
+            return True
+
+        if _SINGLE_LETTER_END_PATTERN.search(text):
             return True
 
         if text.endswith(".") and not text.endswith("..."):
