@@ -17,7 +17,7 @@ import pytest
 @pytest.mark.asyncio
 async def test_memory_fetch_timeout_does_not_stall_chat():
     """A slow memory backend must not delay chat beyond the timeout."""
-    from src.api.routes.chat import _MEMORY_FETCH_TIMEOUT, _fetch_memory_context
+    from olivia.api.routes.chat import _MEMORY_FETCH_TIMEOUT, _fetch_memory_context
 
     class SlowMemory:
         async def get_relevant_context(self, msg, n_results=3):
@@ -38,7 +38,7 @@ async def test_memory_fetch_timeout_does_not_stall_chat():
 @pytest.mark.asyncio
 async def test_memory_fetch_returns_context_when_fast():
     """A responsive memory backend returns its context normally."""
-    from src.api.routes.chat import _fetch_memory_context
+    from olivia.api.routes.chat import _fetch_memory_context
 
     class FastMemory:
         async def get_relevant_context(self, msg, n_results=3):
@@ -54,7 +54,7 @@ async def test_memory_fetch_returns_context_when_fast():
 @pytest.mark.asyncio
 async def test_memory_fetch_skips_short_messages():
     """Greetings skip the memory lookup entirely."""
-    from src.api.routes.chat import _fetch_memory_context
+    from olivia.api.routes.chat import _fetch_memory_context
 
     memory = AsyncMock()
     result = await _fetch_memory_context(memory, "hi")
@@ -70,7 +70,7 @@ async def test_memory_fetch_skips_short_messages():
 @pytest.mark.asyncio
 async def test_bg_task_reference_held_until_done():
     """_create_bg_task keeps a strong reference for the task's lifetime."""
-    from src.api.routes import chat as chat_module
+    from olivia.api.routes import chat as chat_module
 
     started = asyncio.Event()
     release = asyncio.Event()
@@ -99,7 +99,7 @@ async def test_bg_task_reference_held_until_done():
 @pytest.mark.asyncio
 async def test_memory_maintenance_loop_prunes_immediately():
     """The maintenance loop prunes on startup, before its first sleep."""
-    from src.api import main as api_main
+    from olivia.api import app as api_main
 
     mem = AsyncMock()
     mem.prune_expired.return_value = {"conversations": 2, "summaries": 1}
@@ -128,8 +128,8 @@ async def test_lifespan_wires_memory_maintenance(monkeypatch):
     """
     from unittest.mock import MagicMock
 
-    from src.api import main as api_main
-    from src.api.container import reset_container
+    from olivia.api import app as api_main
+    from olivia.api.container import reset_container
 
     class StubLLM:
         async def initialize(self):
@@ -166,12 +166,12 @@ async def test_lifespan_wires_memory_maintenance(monkeypatch):
             return "stub prompt"
 
     monkeypatch.setattr(
-        "src.api.services.llm_service.LLMService", lambda **kw: StubLLM()
+        "olivia.api.services.llm.LLMService", lambda **kw: StubLLM()
     )
     monkeypatch.setattr(
-        "src.api.services.memory_service.MemoryService", lambda **kw: stub_mem
+        "olivia.api.services.memory.MemoryService", lambda **kw: stub_mem
     )
-    monkeypatch.setattr("src.config.config_loader.get_config", lambda: StubConfig())
+    monkeypatch.setattr("olivia.settings.character.get_config", lambda: StubConfig())
     monkeypatch.setattr(api_main, "_lazy_load_stt", AsyncMock())
     monkeypatch.setattr(api_main, "_lazy_load_tts", AsyncMock())
 
@@ -179,7 +179,7 @@ async def test_lifespan_wires_memory_maintenance(monkeypatch):
         raise RuntimeError("disabled in test")
 
     monkeypatch.setattr(
-        "src.core.memory.dreaming.create_dreaming_engine", _no_dreaming
+        "olivia.core.memory.dreaming.create_dreaming_engine", _no_dreaming
     )
 
     reset_container()
@@ -204,7 +204,7 @@ async def test_lifespan_wires_memory_maintenance(monkeypatch):
 @pytest.mark.asyncio
 async def test_memory_maintenance_loop_survives_prune_failure():
     """A pruning failure must not kill the daily loop."""
-    from src.api import main as api_main
+    from olivia.api import app as api_main
 
     mem = AsyncMock()
     mem.prune_expired.side_effect = RuntimeError("chroma hiccup")

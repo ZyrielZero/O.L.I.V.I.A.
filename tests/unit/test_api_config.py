@@ -4,15 +4,11 @@ Tests environment variable loading and default values.
 """
 
 import os
-import sys
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-
-from src.api.config import APIConfig
+from olivia.settings.api import APIConfig
 
 
 class TestAPIConfigDefaults:

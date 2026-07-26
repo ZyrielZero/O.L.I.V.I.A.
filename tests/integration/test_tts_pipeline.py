@@ -13,7 +13,7 @@ import pytest
 @pytest.mark.asyncio
 async def test_sentence_buffer_to_tts_queue():
     """Sentences flow from buffer to TTS queue correctly."""
-    from src.api.utils.sentence_buffer import SentenceBuffer
+    from olivia.text.sentence_buffer import SentenceBuffer
 
     buffer = SentenceBuffer()
     queued_sentences = []
@@ -98,7 +98,7 @@ async def test_tts_barge_in_stops_playback(mock_tts_service):
 @pytest.mark.asyncio
 async def test_tts_queue_order_preservation():
     """TTS queue preserves sentence order."""
-    from src.api.services.tts_queue import SentenceTTSQueue
+    from olivia.api.services.tts_queue import SentenceTTSQueue
 
     synthesized_order = []
     played_order = []
@@ -133,7 +133,7 @@ async def test_tts_queue_order_preservation():
 @pytest.mark.asyncio
 async def test_sentence_buffer_streaming_simulation():
     """Full streaming simulation with sentence buffer."""
-    from src.api.utils.sentence_buffer import SentenceBuffer
+    from olivia.text.sentence_buffer import SentenceBuffer
 
     buffer = SentenceBuffer()
 

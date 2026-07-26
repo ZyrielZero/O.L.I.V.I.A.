@@ -49,33 +49,51 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full picture and
 
 - Windows 11 + NVIDIA GPU (developed on an RTX 4080 SUPER; CUDA 12.8 wheels —
   the pinned stack also covers RTX 50xx/Blackwell)
-- Python 3.10+ (developed on 3.11)
+- Python 3.11 (the pinned stack requires it: scipy 1.16 needs >=3.11,
+  numpy 1.25 has no 3.12 wheels)
 - [Ollama](https://ollama.com/) installed and running
 
 ## Quickstart
 
-```bash
+Windows (`cmd`) — the primary development platform:
+
+```bat
 git clone https://github.com/ZyrielZero/O.L.I.V.I.A..git
 cd O.L.I.V.I.A.
 python -m venv .venv && .venv\Scripts\activate
 
-# Two-step install (chatterbox-tts hard-pins torch and must skip deps)
+:: Two-step install (chatterbox-tts hard-pins torch and must skip deps)
 pip install -r requirements.txt
 pip install chatterbox-tts==0.1.6 --no-deps
+pip install -e . --no-deps
 
-# Configuration
-copy .env.example .env                                        # then edit
-copy config\character.template.yaml config\character.yaml     # your persona
+:: Configuration
+copy .env.example .env
+copy config\character.template.yaml config\character.yaml
 
-# Pull a model and point OLLAMA_MODEL at it in .env
+:: Pull a model and point OLLAMA_MODEL at it in .env
 ollama pull llama3.1:8b
 
-# Run (backend + desktop UI)
-python run_olivia.py
+:: Run (backend + desktop UI)
+olivia
+```
+
+Linux / macOS:
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+pip install chatterbox-tts==0.1.6 --no-deps
+pip install -e . --no-deps
+cp .env.example .env
+cp config/character.template.yaml config/character.yaml
+ollama pull llama3.1:8b
+olivia
 ```
 
 API docs live at http://localhost:8000/docs once it's running. There's also a
-console client (`python run_console.py`) and `--api-only` / `--ui-only` flags.
+console client (`olivia-console`) and `--api-only` / `--ui-only` flags.
+`run_olivia.py` / `run_console.py` still work as shims if you'd rather not install.
 
 **Private assets:** your persona (`config/character.yaml`) and TTS voice
 reference (`assets/voice/reference.wav`) are gitignored by design — the repo
@@ -86,7 +104,8 @@ ships templates only. See [docs/PRIVATE_ASSETS.md](docs/PRIVATE_ASSETS.md).
 ```bash
 pip install -e ".[dev]"
 pytest tests/ -m "not slow and not gpu"   # fast suite (what CI runs)
-ruff check src/ tests/                    # lint; Google-style docstrings enforced
+python -m build --wheel                   # wheel must contain the olivia package
+ruff check src/ tests/ tools/             # lint; Google-style docstrings enforced
 python tools/bench.py                     # voice-pipeline benchmarks (GPU machine)
 ```
 

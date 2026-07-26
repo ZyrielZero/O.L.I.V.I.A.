@@ -27,7 +27,7 @@ def test_health_endpoint_responds(test_client_with_mocks):
 def test_chat_endpoint_accepts_request():
     """Verify /api/chat endpoint accepts valid POST requests."""
     # This test verifies the route is importable and configured correctly
-    from src.api.routes.chat import router
+    from olivia.api.routes.chat import router
 
     # Check router has the expected route
     routes = [route.path for route in router.routes]
@@ -40,7 +40,7 @@ def test_chat_endpoint_accepts_request():
 def test_llm_service_imports():
     """Verify LLMService can be imported without error."""
     try:
-        from src.api.services.llm_service import LLMService
+        from olivia.api.services.llm import LLMService
         assert LLMService is not None
         assert hasattr(LLMService, 'initialize')
         assert hasattr(LLMService, 'chat_stream')
@@ -55,7 +55,7 @@ def test_llm_service_imports():
 def test_memory_service_imports():
     """Verify MemoryService can be imported without error."""
     try:
-        from src.api.services.memory_service import MemoryService
+        from olivia.api.services.memory import MemoryService
         assert MemoryService is not None
         assert hasattr(MemoryService, 'initialize')
         assert hasattr(MemoryService, 'add_conversation')
@@ -71,7 +71,7 @@ def test_memory_service_imports():
 def test_tts_service_imports():
     """Verify TTSService can be imported without error."""
     try:
-        from src.api.services.tts_service import TTSService
+        from olivia.api.services.tts import TTSService
         assert TTSService is not None
         assert hasattr(TTSService, 'initialize')
         assert hasattr(TTSService, 'synthesize')

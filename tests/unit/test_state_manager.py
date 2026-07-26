@@ -4,15 +4,11 @@ Tests session lifecycle, state transitions, and cleanup.
 """
 
 import asyncio
-import sys
 from datetime import datetime, timedelta
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-
-from src.api.services.state_manager import Session, StateManager
+from olivia.api.services.state import Session, StateManager
 
 
 class TestSession:

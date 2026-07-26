@@ -21,7 +21,6 @@
    - 4.2 [Service Container](#42-service-container)
    - 4.3 [API Endpoints](#43-api-endpoints)
    - 4.4 [Configuration](#44-configuration)
-   - 4.5 [Constants](#45-constants)
 5. [Desktop UI (Flet)](#5-desktop-ui-flet)
    - 5.1 [Application Architecture](#51-application-architecture)
    - 5.2 [Theme System](#52-theme-system)
@@ -52,12 +51,12 @@ Fully offline: no web search, telemetry, or external network dependencies beyond
 
 | Part | Function | Technology | Location | VRAM |
 |------|----------|------------|----------|------|
-| **Brain** | LLM | Ollama (olivia-finetuned 8B Q4) | `src/core/llm/` | ~6GB |
-| **Ears** | STT | faster-whisper (small.en) | `src/core/speech/stt.py` | ~1GB |
-| **Mouth** | TTS | ChatterBox Turbo | `src/core/speech/chatterbox_tts.py` | ~2GB |
-| **Memory** | ChromaDB | 3-tier architecture | `src/core/memory/smart_memory.py` | ~0.5GB |
-| **Dreaming** | Consolidation | LLM summarization | `src/core/memory/dreaming.py` | - |
-| **Instincts** | Fact Extraction | Regex + LLM hybrid | `src/core/memory/fact_extractor.py` | - |
+| **Brain** | LLM | Ollama (olivia-finetuned 8B Q4) | `src/olivia/core/llm/` | ~6GB |
+| **Ears** | STT | faster-whisper (small.en) | `src/olivia/core/speech/stt.py` | ~1GB |
+| **Mouth** | TTS | ChatterBox Turbo | `src/olivia/core/speech/tts.py` | ~2GB |
+| **Memory** | ChromaDB | 3-tier architecture | `src/olivia/core/memory/smart_memory.py` | ~0.5GB |
+| **Dreaming** | Consolidation | LLM summarization | `src/olivia/core/memory/dreaming.py` | - |
+| **Instincts** | Fact Extraction | Regex + LLM hybrid | `src/olivia/core/memory/fact_extractor.py` | - |
 
 ---
 
@@ -66,7 +65,7 @@ Fully offline: no web search, telemetry, or external network dependencies beyond
 ```
 +-------------------------------------------+
 |           Flet Desktop UI                 |
-|  (src/flet_app/)                          |
+|  (src/olivia/ui/)                          |
 |  - Modern Material Design                 |
 |  - Chat interface with streaming          |
 |  - Status indicators                      |
@@ -75,7 +74,7 @@ Fully offline: no web search, telemetry, or external network dependencies beyond
                      v
 +--------------------+----------------------+
 |         FastAPI Backend                   |
-|  (src/api/)                               |
+|  (src/olivia/api/)                               |
 |  - REST + /ws/voice WebSocket endpoints   |
 |  - Service wrappers with DI              |
 |  - Two-phase startup                      |
@@ -84,7 +83,7 @@ Fully offline: no web search, telemetry, or external network dependencies beyond
                      v
 +-------------------------------------------+
 |           O.L.I.V.I.A. Core               |
-|  (src/core/)                              |
+|  (src/olivia/core/)                              |
 |  - Ollama LLM client                      |
 |  - ChromaDB memory                        |
 |  - faster-whisper STT                     |
@@ -106,7 +105,7 @@ User Input -> FastAPI -> Memory Prefetch -> LLM Streaming
 
 ### 3.1 LLM Integration (Brain)
 
-**Location:** `src/core/llm/ollama_client.py`
+**Location:** `src/olivia/core/llm/ollama_client.py`
 
 #### ConversationManager Class
 
@@ -188,7 +187,7 @@ async def chat_stream_async(self, user_input: str, context: Optional[str] = None
 
 ### 3.2 Memory System
 
-**Location:** `src/core/memory/smart_memory.py`
+**Location:** `src/olivia/core/memory/smart_memory.py`
 
 #### SmartMemoryDB - Three-Tier Architecture
 
@@ -277,7 +276,7 @@ def add_conversation(self, user_msg: str, ai_msg: str, auto_extract_facts: bool 
 
 ### 3.3 Speech-to-Text (Ears)
 
-**Location:** `src/core/speech/stt.py`
+**Location:** `src/olivia/core/speech/stt.py`
 
 #### STTEngine (faster-whisper)
 
@@ -360,7 +359,7 @@ class HybridSTT:
 
 ### 3.4 Text-to-Speech (Mouth)
 
-**Location:** `src/core/speech/chatterbox_tts.py`
+**Location:** `src/olivia/core/speech/tts.py`
 
 #### ChatterBoxEngine
 
@@ -451,7 +450,7 @@ def _cleanup_cuda_memory(self):
 
 ### 4.1 FastAPI Application
 
-**Location:** `src/api/main.py`
+**Location:** `src/olivia/api/app.py`
 
 #### Two-Phase Startup
 
@@ -506,7 +505,7 @@ app.add_middleware(ErrorHandlingMiddleware)
 
 ### 4.2 Service Container
 
-**Location:** `src/api/container.py`
+**Location:** `src/olivia/api/container.py`
 
 Typed dataclass with dict-like backward compatibility:
 
@@ -573,7 +572,7 @@ async def health_check():
 
 #### Chat Endpoint (POST /api/chat)
 
-**Location:** `src/api/routes/chat.py`
+**Location:** `src/olivia/api/routes/chat.py`
 
 ```python
 @router.post("/chat")
@@ -619,7 +618,7 @@ _JSON_ERROR_TEMPLATE = '{{"error": {}, "done": true}}'
 
 #### Voice Endpoint (WebSocket /ws/voice)
 
-**Location:** `src/api/routes/voice.py`
+**Location:** `src/olivia/api/routes/voice.py`
 
 Full-duplex voice pipeline over a single WebSocket (Phase 1.3/1.4). The client
 streams raw 16 kHz mono PCM up and receives JSON control events (`speech_start`,
@@ -629,15 +628,15 @@ the backend stays containerizable.
 
 #### Other Routers
 
-- `src/api/routes/memory.py` — memory inspection/management endpoints (`/api/memory/*`)
-- `src/api/routes/settings.py` — runtime settings endpoints (`/api/settings/*`)
-- `src/api/routes/health.py` — `/health` liveness/readiness with rolling voice-pipeline latency metrics
+- `src/olivia/api/routes/memory.py` — memory inspection/management endpoints (`/api/memory/*`)
+- `src/olivia/api/routes/settings.py` — runtime settings endpoints (`/api/settings/*`)
+- `src/olivia/api/routes/health.py` — `/health` liveness/readiness with rolling voice-pipeline latency metrics
 
 ---
 
 ### 4.4 Configuration
 
-**Location:** `src/api/config.py`
+**Location:** `src/olivia/settings/api.py`
 
 Pydantic-settings with field validators:
 
@@ -697,44 +696,13 @@ def get_api_config() -> APIConfig:
 
 ---
 
-### 4.5 Constants
-
-**Location:** `src/api/constants.py`
-
-Centralized configuration values:
-
-```python
-@dataclass(frozen=True)
-class Timeouts:
-    HEALTH_CHECK: float = 2.0
-    MEMORY_OPERATION: float = 10.0
-    MEMORY_INIT: float = 30.0
-    STT_TRANSCRIBE: float = 30.0
-    TTS_SYNTH_BASE: float = 20.0
-
-# Greeting patterns for O(1) lookup (short messages skip memory prefetch)
-GREETING_PATTERNS: FrozenSet[str] = frozenset([
-    "hi", "hello", "hey", "thanks", "thank you"
-])
-
-GREETING_REGEX: Pattern = re.compile(
-    r"^(hi|hello|hey|thanks|thank you)\s*[!?.]?$",
-    re.IGNORECASE
-)
-
-# Pre-built SSE templates (~5x faster than json.dumps per token)
-SSE_TOKEN_TEMPLATE: str = '{{"token": {}, "done": false}}'
-SSE_DONE: str = '{"token": "", "done": true}'
-SSE_ERROR_TEMPLATE: str = '{{"error": {}, "done": true}}'
-```
-
 ---
 
 ## 5. Desktop UI (Flet)
 
 ### 5.1 Application Architecture
 
-**Location:** `src/flet_app/app.py`
+**Location:** `src/olivia/ui/app.py`
 
 ```python
 class OliviaApp:
@@ -807,7 +775,7 @@ async def on_send_message(self):
 
 ### 5.2 Theme System
 
-**Location:** `src/flet_app/theme.py`
+**Location:** `src/olivia/ui/theme.py`
 
 #### Color Palette (Discord-Inspired)
 
@@ -887,17 +855,17 @@ class Animation:
 ## 6. Background Memory Systems
 
 Both systems below are production and wired into the FastAPI lifespan
-(`src/api/main.py`): the dreaming engine starts idle monitoring at startup and
+(`src/olivia/api/app.py`): the dreaming engine starts idle monitoring at startup and
 runs a final pass on shutdown, and the hybrid fact extractor's background worker
 starts at startup. They are tracked on the service container as
 `container.dreaming` and `container.fact_extractor`.
 
-The only module still under `src/experimental/` is
-`src/experimental/speech/wake_word_enhanced.py`, which is not yet wired in.
+The only module still under `src/olivia/experimental/` is
+`src/olivia/experimental/wakeword.py`, which is not yet wired in.
 
 ### 6.1 Dreaming Engine
 
-**Location:** `src/core/memory/dreaming.py`
+**Location:** `src/olivia/core/memory/dreaming.py`
 
 Memory consolidation during idle/shutdown:
 
@@ -972,7 +940,7 @@ def _get_conversations(self, age_threshold_hours: int):
 
 ### 6.2 Fact Extractor
 
-**Location:** `src/core/memory/fact_extractor.py`
+**Location:** `src/olivia/core/memory/fact_extractor.py`
 
 Hybrid extraction using regex + LLM:
 
@@ -1168,61 +1136,65 @@ tts:
 ## 10. Directory Structure
 
 ```
-project-olivia/
-+-- src/
-|   +-- api/                      # FastAPI Backend
-|   |   +-- routes/               # chat.py, voice.py, memory.py, settings.py, health.py
-|   |   +-- services/             # Service wrappers (llm, memory, stt, tts,
-|   |   |                         #   tts_queue, audio_output, metrics, ...)
-|   |   +-- models/               # Pydantic schemas
-|   |   +-- utils/                # sentence_buffer, tts_sanitizer, audio_utils, ...
-|   |   +-- main.py               # FastAPI app entry + lifespan
-|   |   +-- config.py             # Configuration
+O.L.I.V.I.A./
++-- src/olivia/                   # The installable package (src-layout)
+|   +-- __main__.py               # `python -m olivia` unified launcher
+|   |
+|   +-- api/                      # FastAPI backend
+|   |   +-- app.py                # App factory + lifespan
 |   |   +-- container.py          # DI container
-|   |   +-- constants.py          # Centralized values
-|   |   +-- protocols.py          # Service interfaces
-|   |   +-- dependencies.py       # FastAPI dependencies
+|   |   +-- dependencies.py       # FastAPI dependency providers
 |   |   +-- middleware.py         # Logging + error handling
+|   |   +-- errors.py             # Service exception hierarchy
+|   |   +-- protocols.py          # Service interfaces
+|   |   +-- models/               # Pydantic schemas
+|   |   +-- routes/               # chat, voice, memory, settings, health
+|   |   +-- services/             # Adapters over core: llm, memory, stt, tts,
+|   |                             #   tts_queue, settings, state
 |   |
-|   +-- flet_app/                 # Desktop UI
-|   |   +-- components/           # UI components
-|   |   +-- services/             # api_client, voice_client, state
-|   |   +-- main.py               # Flet entry point
-|   |   +-- app.py                # Main app class
-|   |   +-- theme.py              # Design system
+|   +-- core/                     # Engines. No dependency on api/ or ui/
+|   |   +-- llm/ollama_client.py  # ConversationManager
+|   |   +-- speech/stt.py         # faster-whisper
+|   |   +-- speech/tts.py         # ChatterBox Turbo
+|   |   +-- memory/               # smart_memory, dreaming, fact_extractor
 |   |
-|   +-- core/                     # Core Systems
-|   |   +-- llm/                  # Ollama integration
-|   |   |   +-- ollama_client.py  # ConversationManager
-|   |   +-- speech/               # STT/TTS
-|   |   |   +-- stt.py            # faster-whisper
-|   |   |   +-- chatterbox_tts.py # ChatterBox Turbo
-|   |   |   +-- audio_processing.py
-|   |   +-- memory/               # ChromaDB + background memory systems
-|   |       +-- smart_memory.py   # Three-tier system
-|   |       +-- dreaming.py       # DreamingEngine
-|   |       +-- fact_extractor.py # HybridFactExtractor
+|   +-- audio/                    # Shared by server AND desktop client
+|   |   +-- output.py             # Playback device
+|   |   +-- processing.py         # Crossfade / DSP
+|   |   +-- convert.py            # PCM <-> numpy conversions
 |   |
-|   +-- config/                   # Character config loader
-|   +-- utils/                    # Shared utilities (logger)
-|   +-- experimental/
-|       +-- speech/
-|           +-- wake_word_enhanced.py  # Not yet wired in
+|   +-- text/                     # Pure text logic, no I/O
+|   |   +-- sentence_buffer.py    # Streaming sentence segmentation
+|   |   +-- tts_sanitizer.py      # Strips markup before synthesis
+|   |
+|   +-- client/                   # Transport clients, UI-toolkit agnostic
+|   |   +-- api_client.py         # HTTP/SSE
+|   |   +-- voice_client.py       # WebSocket voice
+|   |   +-- console.py            # Terminal client
+|   |
+|   +-- ui/                       # Flet desktop app
+|   |   +-- main.py, app.py, theme.py, state.py, animations.py
+|   |   +-- components/           # Orb, chat display, settings dialog
+|   |   +-- assets/
+|   |
+|   +-- settings/                 # api.py (env settings), character.py (YAML)
+|   +-- observability/            # logger.py, metrics.py
+|   +-- experimental/             # wakeword.py — not wired in, imported by nothing
 |
-+-- config/
-|   +-- character.yaml            # Personality configuration
-|
-+-- tools/                        # Data-gen, fine-tuning, benchmarking
-|   +-- bench.py, bench_compare.py
-|   +-- model_engineering/        # finetune, DPO, GGUF convert, merge/ kit
++-- config/                       # character.yaml, Modelfile (templates tracked)
++-- tools/                        # bench, data-gen, eval/, model_engineering/
 +-- benchmarks/results/           # Committed benchmark results
-+-- tests/                        # Test suite
-+-- docs/                         # Documentation (see MASTER_PLAN.md for roadmap)
-+-- data/                         # Runtime data (memory_db, logs)
-+-- assets/voice/                 # Voice reference files
-+-- run_olivia.py                 # Unified launcher
-+-- CLAUDE.md                     # Project instructions
++-- tests/                        # unit, api, integration, benchmarks, ui, smoke
++-- docs/                         # See MASTER_PLAN.md for the roadmap
++-- data/                         # Runtime data (memory_db, logs) — gitignored
++-- run_olivia.py, run_console.py # Thin shims over the console_scripts
 ```
+
+**Layering rule:** dependencies point downward only.
+`ui`/`client` -> `api` -> `core` -> `audio`/`text`. `settings` and
+`observability` are leaves that anything may import. Nothing imports `ui`,
+and nothing outside `experimental/` imports from it.
+
 
 ---
 

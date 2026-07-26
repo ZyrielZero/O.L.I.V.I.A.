@@ -4,15 +4,11 @@ Tests YAML loading, defaults, and system prompt generation.
 """
 
 import os
-import sys
 import tempfile
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-
-from src.config.config_loader import Config, get_config, reload_config
+from olivia.settings.character import Config, get_config, reload_config
 
 
 class TestConfigLoading:
@@ -280,7 +276,7 @@ class TestConfigSingleton:
     def test_get_config_returns_singleton(self):
         """Test that get_config returns the same instance."""
         # Reset singleton for test
-        import src.config.config_loader as config_module
+        import olivia.settings.character as config_module
         config_module._config = None
 
         config1 = get_config()
@@ -291,7 +287,7 @@ class TestConfigSingleton:
     @pytest.mark.unit
     def test_reload_config_creates_new_instance(self):
         """Test that reload_config creates a new instance."""
-        import src.config.config_loader as config_module
+        import olivia.settings.character as config_module
         config_module._config = None
 
         config1 = get_config()
@@ -303,7 +299,7 @@ class TestConfigSingleton:
     @pytest.mark.unit
     def test_reload_config_updates_singleton(self):
         """Test that reload_config updates the singleton."""
-        import src.config.config_loader as config_module
+        import olivia.settings.character as config_module
         config_module._config = None
 
         get_config()  # Initialize

@@ -6,9 +6,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from src.api.routes.memory import router as memory_router
-from src.api.routes.settings import router as settings_router
-from src.api.services.settings_service import SettingsService
+from olivia.api.routes.memory import router as memory_router
+from olivia.api.routes.settings import router as settings_router
+from olivia.api.services.settings import SettingsService
 
 
 class FakeMemoryService:
@@ -44,8 +44,8 @@ class FakeMemoryService:
 
 @pytest.fixture
 def client(monkeypatch, tmp_path):
-    from src.api.dependencies import get_memory_service
-    from src.api.services import settings_service as ss
+    from olivia.api.dependencies import get_memory_service
+    from olivia.api.services import settings as ss
 
     app = FastAPI()
     app.include_router(memory_router)
@@ -129,7 +129,7 @@ def test_put_settings_rejects_out_of_range(client):
 
 
 def test_put_settings_applies_tts_to_live_engine(client, monkeypatch):
-    from src.api.container import get_container, reset_container
+    from olivia.api.container import get_container, reset_container
 
     reset_container()
     try:

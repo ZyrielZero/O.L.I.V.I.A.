@@ -8,9 +8,9 @@ from datetime import datetime
 
 import pytest
 
-from src.api.utils.sentence_buffer import SentenceBuffer
-from src.api.utils.tts_sanitizer import sanitize_for_tts
-from src.core.llm.ollama_client import ConversationManager
+from olivia.core.llm.ollama_client import ConversationManager
+from olivia.text.sentence_buffer import SentenceBuffer
+from olivia.text.tts_sanitizer import sanitize_for_tts
 
 pytestmark = pytest.mark.benchmark
 
@@ -67,7 +67,7 @@ def test_llm_payload_build(benchmark):
 @pytest.fixture(scope="module")
 def bench_db(tmp_path_factory):
     """Small real ChromaDB for query benchmarks."""
-    from src.core.memory.smart_memory import SmartMemoryDB
+    from olivia.core.memory.smart_memory import SmartMemoryDB
 
     db = SmartMemoryDB(persist_directory=str(tmp_path_factory.mktemp("benchdb")))
     now = datetime.now().isoformat()

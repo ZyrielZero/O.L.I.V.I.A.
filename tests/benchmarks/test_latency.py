@@ -50,7 +50,7 @@ class TestLLMLatencyBenchmarks:
 
         Target: < 200ms TTFT with the new streaming implementation.
         """
-        from src.api.services.llm_service import LLMService
+        from olivia.api.services.llm import LLMService
 
         service = LLMService(
             model="test-model",
@@ -92,7 +92,7 @@ class TestLLMLatencyBenchmarks:
         """
         Benchmark full response latency for LLM streaming.
         """
-        from src.api.services.llm_service import LLMService
+        from olivia.api.services.llm import LLMService
 
         service = LLMService(
             model="test-model",
@@ -145,7 +145,7 @@ class TestTTSLatencyBenchmarks:
 
         Target: < 500ms TTFB with optimizations.
         """
-        from src.api.services.tts_service import TTSService
+        from olivia.api.services.tts import TTSService
 
         service = TTSService(voice_reference="test.wav", device="cpu")
         service._engine_speaker_mode = realistic_tts_mock
@@ -185,7 +185,7 @@ class TestTTSLatencyBenchmarks:
         """
         Benchmark TTS synthesis throughput.
         """
-        from src.api.services.tts_service import TTSService
+        from olivia.api.services.tts import TTSService
 
         service = TTSService(voice_reference="test.wav", device="cpu")
         service._engine_speaker_mode = realistic_tts_mock
@@ -224,7 +224,7 @@ class TestEndToEndLatency:
         Benchmark combined LLM + TTS pipeline latency.
         Simulates a full chat response with audio generation.
         """
-        from src.api.services.llm_service import LLMService
+        from olivia.api.services.llm import LLMService
 
         # Create mock LLM
         llm_manager = MagicMock()

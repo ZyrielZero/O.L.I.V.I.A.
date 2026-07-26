@@ -11,7 +11,7 @@ import pytest
 @pytest.mark.unit
 def test_tts_config_defaults():
     """Default TTS config values are sensible."""
-    from src.core.speech.chatterbox_tts import ChatterBoxConfig
+    from olivia.core.speech.tts import ChatterBoxConfig
 
     config = ChatterBoxConfig()
 
@@ -28,7 +28,7 @@ def test_tts_config_defaults():
 @pytest.mark.unit
 def test_tts_metrics_dataclass():
     """TTSMetrics stores and calculates metrics correctly."""
-    from src.core.speech.chatterbox_tts import TTSMetrics
+    from olivia.core.speech.tts import TTSMetrics
 
     metrics = TTSMetrics()
 
@@ -58,7 +58,7 @@ def test_audio_player_queue_management():
     """AudioPlayer handles queue operations gracefully."""
     import queue
 
-    from src.core.speech.chatterbox_tts import AudioPlayer
+    from olivia.core.speech.tts import AudioPlayer
 
     # Create player without starting
     player = AudioPlayer(sample_rate=24000)
@@ -82,7 +82,7 @@ def test_audio_player_queue_management():
 @pytest.mark.unit
 def test_tts_config_custom_values():
     """Custom TTS config values are applied correctly."""
-    from src.core.speech.chatterbox_tts import ChatterBoxConfig
+    from olivia.core.speech.tts import ChatterBoxConfig
 
     config = ChatterBoxConfig(
         device="cpu",
@@ -102,7 +102,7 @@ def test_tts_config_custom_values():
 @pytest.mark.unit
 def test_tts_metrics_ttfb_tracking():
     """TTFB (Time to First Byte) is tracked correctly."""
-    from src.core.speech.chatterbox_tts import TTSMetrics
+    from olivia.core.speech.tts import TTSMetrics
 
     # Default is 0.0 (TTSMetrics is a frozen dataclass with defaults)
     metrics = TTSMetrics()
@@ -125,7 +125,7 @@ def test_tts_metrics_ttfb_tracking():
 def test_chatterbox_engine_imports():
     """ChatterBoxEngine can be imported without error."""
     try:
-        from src.core.speech.chatterbox_tts import ChatterBoxEngine
+        from olivia.core.speech.tts import ChatterBoxEngine
         assert ChatterBoxEngine is not None
         assert hasattr(ChatterBoxEngine, 'load_model')
         assert hasattr(ChatterBoxEngine, 'speak')
@@ -157,7 +157,7 @@ def test_tts_sanitization_patterns():
 @pytest.mark.unit
 def test_audio_player_sentinel_handling():
     """AudioPlayer recognizes sentinel value for stopping."""
-    from src.core.speech.chatterbox_tts import AudioPlayer
+    from olivia.core.speech.tts import AudioPlayer
 
     player = AudioPlayer(sample_rate=24000)
 
@@ -172,7 +172,7 @@ def test_audio_player_sentinel_handling():
 def test_tts_engine_wrapper_compatibility():
     """TTSEngine wrapper exists for backward compatibility."""
     try:
-        from src.core.speech.chatterbox_tts import TTSEngine
+        from olivia.core.speech.tts import TTSEngine
         assert TTSEngine is not None
     except ImportError as e:
         pytest.skip(f"TTSEngine not available: {e}")

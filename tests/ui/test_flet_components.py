@@ -12,7 +12,7 @@ import pytest
 @pytest.mark.ui
 def test_theme_colors_defined():
     """All theme colors are properly defined."""
-    from src.flet_app.theme import ColorPalette
+    from olivia.ui.theme import ColorPalette
 
     palette = ColorPalette()
 
@@ -32,7 +32,7 @@ def test_theme_colors_defined():
 @pytest.mark.ui
 def test_chat_bubble_user_styling():
     """User and assistant messages have different colors."""
-    from src.flet_app.theme import ColorPalette
+    from olivia.ui.theme import ColorPalette
 
     palette = ColorPalette()
 
@@ -48,7 +48,7 @@ def test_chat_bubble_user_styling():
 @pytest.mark.ui
 def test_chat_bubble_assistant_styling():
     """Assistant messages have distinct styling."""
-    from src.flet_app.theme import ColorPalette
+    from olivia.ui.theme import ColorPalette
 
     palette = ColorPalette()
 
@@ -81,7 +81,7 @@ async def test_chat_display_streaming_update():
 @pytest.mark.ui
 def test_state_manager_subscription():
     """State changes notify subscribers via pub/sub."""
-    from src.flet_app.services.state_manager import StateManager
+    from olivia.ui.state import StateManager
 
     # Create mock page
     mock_page = MagicMock()
@@ -111,7 +111,7 @@ def test_state_manager_subscription():
 @pytest.mark.ui
 def test_state_manager_message_history():
     """Messages added to history correctly."""
-    from src.flet_app.services.state_manager import StateManager
+    from olivia.ui.state import StateManager
 
     mock_page = MagicMock()
     mock_page.update = MagicMock()
@@ -132,7 +132,7 @@ def test_state_manager_message_history():
 @pytest.mark.asyncio
 async def test_api_client_connection_retry():
     """Connection retry logic works correctly."""
-    from src.flet_app.services.api_client import OliviaAPIClient
+    from olivia.client.api_client import OliviaAPIClient
 
     client = OliviaAPIClient(base_url="http://localhost:99999")
 
@@ -150,7 +150,7 @@ async def test_api_client_connection_retry():
 @pytest.mark.ui
 def test_theme_spacing_values():
     """Theme spacing values follow consistent scale."""
-    from src.flet_app.theme import Spacing
+    from olivia.ui.theme import Spacing
 
     # Check spacing scale
     assert Spacing.XS < Spacing.SM
@@ -162,7 +162,7 @@ def test_theme_spacing_values():
 @pytest.mark.ui
 def test_state_manager_initial_state():
     """State manager has correct initial state."""
-    from src.flet_app.services.state_manager import StateManager
+    from olivia.ui.state import StateManager
 
     mock_page = MagicMock()
     mock_page.update = MagicMock()
@@ -177,7 +177,7 @@ def test_state_manager_initial_state():
 @pytest.mark.ui
 def test_state_manager_clear_messages():
     """Clear messages removes all chat history."""
-    from src.flet_app.services.state_manager import StateManager
+    from olivia.ui.state import StateManager
 
     mock_page = MagicMock()
     mock_page.update = MagicMock()
@@ -197,7 +197,7 @@ def test_state_manager_clear_messages():
 @pytest.mark.ui
 def test_api_client_initialization():
     """API client initializes with correct base URL."""
-    from src.flet_app.services.api_client import OliviaAPIClient
+    from olivia.client.api_client import OliviaAPIClient
 
     client = OliviaAPIClient(base_url="http://localhost:8000")
     assert client.base_url == "http://localhost:8000"
@@ -206,7 +206,7 @@ def test_api_client_initialization():
 @pytest.mark.ui
 def test_color_palette_frozen():
     """ColorPalette is immutable (frozen dataclass)."""
-    from src.flet_app.theme import ColorPalette
+    from olivia.ui.theme import ColorPalette
 
     palette = ColorPalette()
 
@@ -218,7 +218,7 @@ def test_color_palette_frozen():
 @pytest.mark.ui
 def test_status_colors_distinct():
     """Status colors are distinct from each other."""
-    from src.flet_app.theme import ColorPalette
+    from olivia.ui.theme import ColorPalette
 
     palette = ColorPalette()
 
@@ -236,7 +236,7 @@ def test_status_colors_distinct():
 @pytest.mark.ui
 def test_animation_timing_exists():
     """Animation timing constants are defined."""
-    from src.flet_app.theme import Animation
+    from olivia.ui.theme import Animation
 
     # Check animation durations exist
     assert Animation.INSTANT > 0

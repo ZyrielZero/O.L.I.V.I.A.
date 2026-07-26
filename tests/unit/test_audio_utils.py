@@ -4,15 +4,11 @@ Tests encoding, decoding, and format conversions.
 """
 
 import base64
-import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-
-from src.api.utils.audio_utils import (
+from olivia.audio.convert import (
     bytes_to_numpy_audio,
     decode_base64_to_audio,
     encode_audio_to_base64,

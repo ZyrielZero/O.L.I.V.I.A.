@@ -163,7 +163,7 @@ async def test_concurrent_memory_queries():
     import shutil
     import tempfile
 
-    from src.core.memory.smart_memory import SmartMemoryDB
+    from olivia.core.memory.smart_memory import SmartMemoryDB
 
     temp_dir = tempfile.mkdtemp()
     try:
@@ -202,7 +202,7 @@ async def test_concurrent_memory_queries():
 @pytest.mark.benchmark
 def test_sentence_buffer_performance():
     """Sentence buffer handles high throughput."""
-    from src.api.utils.sentence_buffer import SentenceBuffer
+    from olivia.text.sentence_buffer import SentenceBuffer
 
     buffer = SentenceBuffer()
 

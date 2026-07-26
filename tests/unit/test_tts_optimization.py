@@ -55,7 +55,7 @@ class TestTTSStreamingOptimization:
         Test that synthesize() doesn't have unnecessary delays.
         The 100ms sleep should have been removed.
         """
-        from src.api.services.tts_service import TTSService
+        from olivia.api.services.tts import TTSService
 
         service = TTSService(voice_reference="test.wav", device="cpu")
         service.config = mock_tts_config
@@ -81,7 +81,7 @@ class TestTTSStreamingOptimization:
         """
         Test that synthesize_stream yields audio chunks from synthesize_to_numpy.
         """
-        from src.api.services.tts_service import TTSService
+        from olivia.api.services.tts import TTSService
 
         service = TTSService(voice_reference="test.wav", device="cpu")
 
@@ -108,7 +108,7 @@ class TestTTSStreamingOptimization:
         """
         Test that speak() method works without blocking other operations.
         """
-        from src.api.services.tts_service import TTSService
+        from olivia.api.services.tts import TTSService
 
         service = TTSService(voice_reference="test.wav", device="cpu")
 
@@ -123,7 +123,7 @@ class TestTTSStreamingOptimization:
         # Playback goes through the persistent AudioOutput now (Phase 1.2)
         mock_out = MagicMock()
         mock_out.wait_drained = MagicMock(return_value=True)
-        with patch("src.api.services.audio_output.get_audio_output", return_value=mock_out):
+        with patch("olivia.audio.output.get_audio_output", return_value=mock_out):
             await service.speak("Hello world")
 
         mock_engine.synthesize_to_numpy.assert_called_once()
@@ -132,7 +132,7 @@ class TestTTSStreamingOptimization:
     @pytest.mark.asyncio
     async def test_speak_empty_text_skipped(self):
         """Test that empty text is handled gracefully."""
-        from src.api.services.tts_service import TTSService
+        from olivia.api.services.tts import TTSService
 
         service = TTSService(voice_reference="test.wav", device="cpu")
 
@@ -150,8 +150,8 @@ class TestTTSStreamingOptimization:
     @pytest.mark.asyncio
     async def test_synthesize_not_initialized(self):
         """Test that synthesize raises error when not initialized."""
-        from src.api.services.tts_service import TTSService
-        from src.api.utils.exceptions import SynthesisError
+        from olivia.api.errors import SynthesisError
+        from olivia.api.services.tts import TTSService
 
         service = TTSService(voice_reference="test.wav", device="cpu")
         # Don't initialize
@@ -164,8 +164,8 @@ class TestTTSStreamingOptimization:
     @pytest.mark.asyncio
     async def test_synthesize_stream_not_initialized(self):
         """Test that synthesize_stream raises error when not initialized."""
-        from src.api.services.tts_service import TTSService
-        from src.api.utils.exceptions import SynthesisError
+        from olivia.api.errors import SynthesisError
+        from olivia.api.services.tts import TTSService
 
         service = TTSService(voice_reference="test.wav", device="cpu")
         # Don't initialize
@@ -183,7 +183,7 @@ class TestTTSServiceHealth:
     @pytest.mark.asyncio
     async def test_health_check_initialized(self):
         """Test health check when service is initialized."""
-        from src.api.services.tts_service import TTSService
+        from olivia.api.services.tts import TTSService
 
         service = TTSService(voice_reference="test.wav", device="cpu")
 
@@ -198,7 +198,7 @@ class TestTTSServiceHealth:
     @pytest.mark.asyncio
     async def test_health_check_not_initialized(self):
         """Test health check when service is not initialized."""
-        from src.api.services.tts_service import TTSService
+        from olivia.api.services.tts import TTSService
 
         service = TTSService(voice_reference="test.wav", device="cpu")
         # Don't initialize
@@ -209,7 +209,7 @@ class TestTTSServiceHealth:
     @pytest.mark.asyncio
     async def test_get_status(self):
         """Test get_status returns expected information."""
-        from src.api.services.tts_service import TTSService
+        from olivia.api.services.tts import TTSService
 
         service = TTSService(voice_reference="test.wav", device="cpu")
 
@@ -230,7 +230,7 @@ class TestTTSServiceHealth:
     @pytest.mark.asyncio
     async def test_stop_method(self):
         """Test stop method for barge-in support."""
-        from src.api.services.tts_service import TTSService
+        from olivia.api.services.tts import TTSService
 
         service = TTSService(voice_reference="test.wav", device="cpu")
 

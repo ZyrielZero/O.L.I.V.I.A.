@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from src.core.memory.smart_memory import SmartMemoryDB
+from olivia.core.memory.smart_memory import SmartMemoryDB
 
 
 @pytest.fixture(scope="module")

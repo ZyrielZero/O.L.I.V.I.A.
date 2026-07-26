@@ -2,26 +2,15 @@
 Pytest configuration and shared fixtures for O.L.I.V.I.A. tests.
 """
 
-import asyncio
-import sys
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-# Add project root to path for imports
-project_root = Path(__file__).parent.parent
-sys.path.insert(0, str(project_root))
-
-
-# ===== Pytest Configuration =====
-
-@pytest.fixture(scope="session")
-def event_loop():
-    """Create an instance of the default event loop for each test case."""
-    loop = asyncio.new_event_loop()
-    yield loop
-    loop.close()
+# No sys.path manipulation: the package is installed with `pip install -e .`
+# and imported as `olivia`. If imports fail here, the install is the bug.
+#
+# No `event_loop` fixture override either: pytest-asyncio 1.x removed support
+# for it. Loop scope is set via asyncio_default_fixture_loop_scope in pytest.ini.
 
 
 # ===== Mock Services =====
@@ -105,7 +94,7 @@ def mock_tts_service():
 @pytest.fixture
 def mock_state_manager():
     """Create a mock State Manager."""
-    from src.api.services.state_manager import StateManager
+    from olivia.api.services.state import StateManager
     return StateManager()
 
 
@@ -178,7 +167,7 @@ def test_client(test_app):
 def temp_memory_db(tmp_path_factory):
     """Create a temporary ChromaDB instance for testing."""
     temp_dir = tmp_path_factory.mktemp("memory_db")
-    from src.core.memory.smart_memory import SmartMemoryDB
+    from olivia.core.memory.smart_memory import SmartMemoryDB
     db = SmartMemoryDB(persist_directory=str(temp_dir))
     yield db
     # Cleanup happens automatically when temp_dir is removed
@@ -192,8 +181,8 @@ def live_llm_service():
     """
     import asyncio
 
-    from src.api.config import APIConfig
-    from src.api.services.llm_service import LLMService
+    from olivia.api.services.llm import LLMService
+    from olivia.settings.api import APIConfig
 
     config = APIConfig()
     service = LLMService(
@@ -229,7 +218,7 @@ def live_memory_service(tmp_path_factory):
     """Create a live memory service with ChromaDB."""
     import asyncio
 
-    from src.api.services.memory_service import MemoryService
+    from olivia.api.services.memory import MemoryService
 
     temp_dir = tmp_path_factory.mktemp("live_memory_db")
     service = MemoryService(persist_directory=str(temp_dir))
@@ -257,7 +246,7 @@ def live_tts_service():
     if not torch.cuda.is_available():
         pytest.skip("CUDA not available for TTS tests")
 
-    from src.api.services.tts_service import TTSService
+    from olivia.api.services.tts import TTSService
 
     service = TTSService(device="cuda")
 
@@ -276,8 +265,11 @@ def live_tts_service():
 @pytest.fixture
 def character_config():
     """Load the character configuration for personality tests."""
+    from pathlib import Path
+
     import yaml
-    config_path = project_root / "config" / "character.yaml"
+
+    config_path = Path(__file__).resolve().parent.parent / "config" / "character.yaml"
 
     if not config_path.exists():
         pytest.skip("character.yaml not found")
@@ -295,14 +287,14 @@ def forbidden_phrases(character_config):
 @pytest.fixture
 def sentence_buffer():
     """Create a SentenceBuffer instance for testing."""
-    from src.api.utils.sentence_buffer import SentenceBuffer
+    from olivia.text.sentence_buffer import SentenceBuffer
     return SentenceBuffer()
 
 
 @pytest.fixture
 def conversation_manager():
     """Create a ConversationManager for testing."""
-    from src.core.llm.ollama_client import ConversationManager
+    from olivia.core.llm.ollama_client import ConversationManager
     return ConversationManager(
         model="test-model",
         system_prompt="Test system prompt"
@@ -316,8 +308,8 @@ def test_app_with_mocks(mock_llm_service, mock_memory_service, mock_tts_service,
     """Create a FastAPI test app with mocked services injected."""
     from fastapi import FastAPI
 
-    from src.api import dependencies
-    from src.api.routes.health import router as health_router
+    from olivia.api import dependencies
+    from olivia.api.routes.health import router as health_router
 
     app = FastAPI()
     app.include_router(health_router)

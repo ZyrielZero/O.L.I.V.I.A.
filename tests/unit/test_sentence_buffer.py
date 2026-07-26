@@ -5,7 +5,7 @@ Tests sentence boundary detection with various edge cases.
 
 import pytest
 
-from src.api.utils.sentence_buffer import SentenceBuffer, SentenceBufferConfig
+from olivia.text.sentence_buffer import SentenceBuffer, SentenceBufferConfig
 
 # ===== Test 1: Splits on Period =====
 

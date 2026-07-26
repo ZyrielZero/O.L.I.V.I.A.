@@ -7,7 +7,9 @@ name = "olivia"
 version = "1.0.0"
 description = "Offline Local Intelligent Voice Interactive Assistant"
 readme = "README.md"
-requires-python = ">=3.10"
+# 3.11 floor is set by the pinned stack, not preference:
+# scipy 1.16 requires >=3.11, and numpy 1.25 has no 3.12 wheels.
+requires-python = ">=3.11,<3.12"
 license = {text = "MIT"}
 authors = [
     {name = "Zyriel"}
@@ -19,9 +21,7 @@ classifiers = [
     "Intended Audience :: Developers",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "License :: OSI Approved :: MIT License",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
 ]
 
 # Portable dependency floors (what the package needs anywhere).
@@ -90,8 +90,18 @@ model-engineering = [
     "accelerate>=0.26.0",
 ]
 
+[project.scripts]
+olivia = "olivia.__main__:main"
+olivia-console = "olivia.client.console:run"
+
 [tool.setuptools]
-packages = ["src"]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+olivia = ["ui/assets/*"]
 
 [tool.coverage.report]
 # Ratchet: raise as coverage grows; never lower. Applies whenever --cov runs (CI).

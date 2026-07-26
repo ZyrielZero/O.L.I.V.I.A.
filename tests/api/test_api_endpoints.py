@@ -10,8 +10,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from src.api.models.chat import ChatRequest
-from src.api.models.common import HealthCheck, ServiceHealth
+from olivia.api.models.chat import ChatRequest
+from olivia.api.models.common import HealthCheck, ServiceHealth
 
 
 @pytest.fixture
@@ -57,8 +57,8 @@ def test_app(mock_services):
     """Create test FastAPI app with mocked services."""
     from fastapi.responses import StreamingResponse
 
-    from src.api import dependencies
-    from src.api.routes.health import router as health_router
+    from olivia.api import dependencies
+    from olivia.api.routes.health import router as health_router
 
     # Inject mocked services
     dependencies.services = mock_services

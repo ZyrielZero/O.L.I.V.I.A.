@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.api.utils.exceptions import (
+from olivia.api.errors import (
     LLMError,
     MemoryServiceError,
     ServiceInitializationError,
@@ -23,7 +23,7 @@ from src.api.utils.exceptions import (
 @pytest.mark.asyncio
 async def test_llm_connection_error_handling():
     """Ollama unavailable returns proper error."""
-    from src.api.services.llm_service import LLMService
+    from olivia.api.services.llm import LLMService
 
     service = LLMService(
         model="test-model",
@@ -44,9 +44,9 @@ async def test_llm_connection_error_handling():
 @pytest.mark.asyncio
 async def test_memory_db_unavailable():
     """ChromaDB failure handled gracefully with MemoryError."""
-    from src.api.services.memory_service import MemoryService
+    from olivia.api.services.memory import MemoryService
 
-    with patch('src.api.services.memory_service.SmartMemoryDB') as mock_db:
+    with patch('olivia.api.services.memory.SmartMemoryDB') as mock_db:
         mock_db.side_effect = Exception("ChromaDB connection failed")
 
         service = MemoryService(persist_directory="/invalid/path")
@@ -62,7 +62,7 @@ async def test_memory_db_unavailable():
 @pytest.mark.asyncio
 async def test_tts_model_not_loaded():
     """TTS call before load raises appropriate error."""
-    from src.api.services.tts_service import TTSService
+    from olivia.api.services.tts import TTSService
 
     service = TTSService(device="cpu")
     # Don't initialize
@@ -80,8 +80,8 @@ async def test_tts_model_not_loaded():
 @pytest.mark.asyncio
 async def test_chat_stream_generator_error():
     """Error mid-stream is handled gracefully."""
-    from src.api.services.llm_service import LLMService
-    from src.core.llm.ollama_client import OllamaConnectionError
+    from olivia.api.services.llm import LLMService
+    from olivia.core.llm.ollama_client import OllamaConnectionError
 
     service = LLMService(
         model="test-model",
@@ -116,7 +116,7 @@ async def test_chat_stream_generator_error():
 @pytest.mark.unit
 def test_invalid_voice_reference():
     """Missing voice file handled with clear message."""
-    from src.api.services.tts_service import TTSService
+    from olivia.api.services.tts import TTSService
 
     service = TTSService(
         voice_reference="/nonexistent/path/voice.wav",
@@ -135,7 +135,7 @@ def test_invalid_voice_reference():
 @pytest.mark.asyncio
 async def test_api_client_timeout():
     """HTTP timeout returns error message gracefully."""
-    from src.flet_app.services.api_client import OliviaAPIClient
+    from olivia.client.api_client import OliviaAPIClient
 
     client = OliviaAPIClient(base_url="http://localhost:99999")
 
@@ -181,10 +181,10 @@ def test_exception_hierarchy():
 @pytest.mark.asyncio
 async def test_service_health_check_failure():
     """Health check returns False on service failure."""
-    from src.api.services.llm_service import LLMService
+    from olivia.api.services.llm import LLMService
 
     # Patch where it's imported (in llm_service module), not where it's defined
-    with patch('src.api.services.llm_service.check_ollama_connection_async', new_callable=AsyncMock) as mock_check:
+    with patch('olivia.api.services.llm.check_ollama_connection_async', new_callable=AsyncMock) as mock_check:
         mock_check.return_value = False
 
         service = LLMService(
@@ -202,7 +202,7 @@ async def test_service_health_check_failure():
 @pytest.mark.unit
 def test_dependency_service_unavailable():
     """Dependency injection raises 503 when service unavailable."""
-    from src.api import dependencies
+    from olivia.api import dependencies
 
     # Clear services
     original_services = dependencies.services.copy()
@@ -221,7 +221,7 @@ def test_dependency_service_unavailable():
 @pytest.mark.unit
 def test_sentence_buffer_handles_malformed_input():
     """SentenceBuffer handles malformed/unusual input gracefully."""
-    from src.api.utils.sentence_buffer import SentenceBuffer
+    from olivia.text.sentence_buffer import SentenceBuffer
 
     buffer = SentenceBuffer()
 
@@ -245,7 +245,7 @@ def test_config_missing_env_vars():
     assert os.environ.get(test_var) is None
 
     # Config uses pydantic-settings with APIConfig class
-    from src.api.config import APIConfig
+    from olivia.settings.api import APIConfig
 
     config = APIConfig()
     assert config.OLLAMA_HOST is not None

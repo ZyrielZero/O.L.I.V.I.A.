@@ -15,7 +15,7 @@ This design lets you use O.L.I.V.I.A. through different interfaces — desktop a
 ```
 ┌─────────────────────────────────────────┐
 │         Flet Desktop UI                 │
-│  (src/flet_app/)                        │
+│  (src/olivia/ui/)                        │
 │  - Chat interface with streaming        │
 │  - Mic capture -> /ws/voice             │
 │  - Status indicators                    │
@@ -24,7 +24,7 @@ This design lets you use O.L.I.V.I.A. through different interfaces — desktop a
                │
 ┌──────────────┴──────────────────────────┐
 │       FastAPI Backend                   │
-│  (src/api/)                             │
+│  (src/olivia/api/)                             │
 │  - REST + WebSocket endpoints           │
 │  - Service container (DI)               │
 │  - LLM, Memory, STT, TTS services       │
@@ -34,7 +34,7 @@ This design lets you use O.L.I.V.I.A. through different interfaces — desktop a
                │
 ┌──────────────┴──────────────────────────┐
 │         O.L.I.V.I.A. Core               │
-│  (src/core/)                            │
+│  (src/olivia/core/)                            │
 │  - Ollama client (LLM)                  │
 │  - ChromaDB memory + dreaming           │
 │  - faster-whisper STT, ChatterBox TTS   │

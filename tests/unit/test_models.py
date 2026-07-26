@@ -3,17 +3,13 @@ Unit tests for API Pydantic models.
 Tests validation, serialization, and edge cases.
 """
 
-import sys
 from datetime import datetime
-from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-
-from src.api.models.chat import ChatRequest, ChatResponse
-from src.api.models.common import HealthCheck, ServiceHealth
+from olivia.api.models.chat import ChatRequest, ChatResponse
+from olivia.api.models.common import HealthCheck, ServiceHealth
 
 
 class TestChatRequest:

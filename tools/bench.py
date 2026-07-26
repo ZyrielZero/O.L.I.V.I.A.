@@ -128,7 +128,7 @@ def bench_vad(iterations: int) -> dict:
     import numpy as np
     import torch
 
-    from src.core.speech.stt import _get_silero_vad
+    from olivia.core.speech.stt import _get_silero_vad
 
     model = _get_silero_vad()
     audio = (np.random.randn(16000 * 2) * 0.05).astype(np.float32)  # 2s
@@ -149,7 +149,7 @@ def bench_stt(iterations: int) -> dict:
     """faster-whisper transcription of 2s of synthetic audio."""
     import numpy as np
 
-    from src.core.speech.stt import STTEngine
+    from olivia.core.speech.stt import STTEngine
 
     engine = STTEngine()
     engine.load_model(warmup=True)
@@ -166,7 +166,7 @@ def bench_stt(iterations: int) -> dict:
 
 async def bench_llm(model_tag: str, host: str) -> dict:
     """LLM TTFT + total time per canned utterance (fresh history each turn)."""
-    from src.core.llm.ollama_client import ConversationManager
+    from olivia.core.llm.ollama_client import ConversationManager
 
     ttft_samples, total_samples, tps_samples = [], [], []
 
@@ -200,8 +200,8 @@ async def bench_llm(model_tag: str, host: str) -> dict:
 
 async def bench_tts(iterations: int) -> dict:
     """ChatterBox TTFB (first streamed chunk) + full synthesis time."""
-    from src.api.config import APIConfig
-    from src.api.services.tts_service import TTSService
+    from olivia.api.services.tts import TTSService
+    from olivia.settings.api import APIConfig
 
     cfg = APIConfig()
     tts = TTSService(
@@ -266,7 +266,7 @@ def main() -> int:
     parser.add_argument("--skip-tts", action="store_true")
     args = parser.parse_args()
 
-    from src.api.config import APIConfig
+    from olivia.settings.api import APIConfig
 
     cfg = APIConfig()
     model_tag = args.model or cfg.OLLAMA_MODEL

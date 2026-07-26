@@ -8,7 +8,7 @@ import tempfile
 
 import pytest
 
-from src.core.memory.smart_memory import SmartMemoryDB
+from olivia.core.memory.smart_memory import SmartMemoryDB
 
 
 @pytest.fixture
@@ -231,7 +231,7 @@ def test_memory_empty_search(persistent_db_dir):
 @pytest.mark.memory
 def test_memory_backward_compatible_wrapper(persistent_db_dir):
     """MemoryDB backward compatible wrapper works correctly."""
-    from src.core.memory.smart_memory import MemoryDB
+    from olivia.core.memory.smart_memory import MemoryDB
 
     db = MemoryDB(persist_directory=persistent_db_dir)
 

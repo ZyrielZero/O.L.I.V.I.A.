@@ -18,7 +18,7 @@ import pytest
 
 @pytest.mark.unit
 def test_metrics_record_and_averages():
-    from src.api.services.metrics import LatencyMetrics
+    from olivia.observability.metrics import LatencyMetrics
 
     m = LatencyMetrics()
     for v in (100.0, 200.0, 300.0):
@@ -55,8 +55,8 @@ class _FakeStream:
 
 @pytest.mark.unit
 def test_audio_output_ring_buffer_order_and_flush():
-    with patch("src.api.services.audio_output.sd.OutputStream", _FakeStream):
-        from src.api.services.audio_output import AudioOutput
+    with patch("olivia.audio.output.sd.OutputStream", _FakeStream):
+        from olivia.audio.output import AudioOutput
 
         out = AudioOutput(sample_rate=16000)
         out.write(np.full(300, 0.1, dtype=np.float32))
@@ -100,7 +100,7 @@ def _mock_tts():
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_session_tts_queue_survives_across_requests():
-    from src.api.services.tts_service import get_session_tts_queue, set_active_tts_queue
+    from olivia.api.services.tts import get_session_tts_queue, set_active_tts_queue
 
     set_active_tts_queue(None)
     tts = _mock_tts()
@@ -154,7 +154,7 @@ def _quiet_chunk():
 
 
 def _stub_container():
-    from src.api.container import get_container
+    from olivia.api.container import get_container
 
     async def transcribe_numpy(arr):
         return "hello there"
@@ -181,8 +181,8 @@ def _stub_container():
 @pytest.mark.asyncio
 async def test_voice_session_full_utterance_flow():
     """Speech in -> transcript, tokens, audio frames, done."""
-    from src.api.container import reset_container
-    from src.api.routes.voice import SILENCE_END_S, VoiceSession
+    from olivia.api.container import reset_container
+    from olivia.api.routes.voice import SILENCE_END_S, VoiceSession
 
     reset_container()
     _stub_container()
@@ -222,8 +222,8 @@ async def test_voice_session_full_utterance_flow():
 @pytest.mark.asyncio
 async def test_voice_session_short_noise_is_discarded():
     """Sub-threshold blips must not reach STT."""
-    from src.api.container import reset_container
-    from src.api.routes.voice import SILENCE_END_S, VoiceSession
+    from olivia.api.container import reset_container
+    from olivia.api.routes.voice import SILENCE_END_S, VoiceSession
 
     reset_container()
     container = _stub_container()
@@ -256,8 +256,8 @@ async def test_voice_session_short_noise_is_discarded():
 @pytest.mark.asyncio
 async def test_voice_session_barge_in_requires_confirmation():
     """During playback, one loud chunk must NOT interrupt; N in a row must."""
-    from src.api.container import reset_container
-    from src.api.routes.voice import BARGE_IN_CONFIRM_CHUNKS, VoiceSession
+    from olivia.api.container import reset_container
+    from olivia.api.routes.voice import BARGE_IN_CONFIRM_CHUNKS, VoiceSession
 
     reset_container()
     _stub_container()

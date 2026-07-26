@@ -49,7 +49,7 @@ class TestLLMStreamingOptimization:
         Test that tokens are yielded immediately as they arrive.
         TTFT (Time To First Token) should be much less than total generation time.
         """
-        from src.api.services.llm_service import LLMService
+        from olivia.api.services.llm import LLMService
 
         service = LLMService(
             model="test-model",
@@ -85,7 +85,7 @@ class TestLLMStreamingOptimization:
         Test that streaming doesn't batch all tokens before yielding.
         This catches the old bug where list() collected all tokens first.
         """
-        from src.api.services.llm_service import LLMService
+        from olivia.api.services.llm import LLMService
 
         service = LLMService(
             model="test-model",
@@ -113,8 +113,8 @@ class TestLLMStreamingOptimization:
     @pytest.mark.asyncio
     async def test_chat_stream_handles_errors(self):
         """Test that errors in the generator are properly propagated."""
-        from src.api.services.llm_service import LLMService
-        from src.api.utils.exceptions import LLMError
+        from olivia.api.errors import LLMError
+        from olivia.api.services.llm import LLMService
 
         manager = MagicMock()
 
@@ -142,7 +142,7 @@ class TestLLMStreamingOptimization:
     @pytest.mark.asyncio
     async def test_chat_stream_empty_response(self):
         """Test handling of empty responses from LLM."""
-        from src.api.services.llm_service import LLMService
+        from olivia.api.services.llm import LLMService
 
         manager = MagicMock()
 
@@ -168,8 +168,8 @@ class TestLLMStreamingOptimization:
     @pytest.mark.asyncio
     async def test_chat_stream_not_initialized(self):
         """Test that calling chat_stream without initialization raises error."""
-        from src.api.services.llm_service import LLMService
-        from src.api.utils.exceptions import LLMError
+        from olivia.api.errors import LLMError
+        from olivia.api.services.llm import LLMService
 
         service = LLMService(
             model="test-model",
@@ -187,7 +187,7 @@ class TestLLMStreamingOptimization:
     @pytest.mark.asyncio
     async def test_chat_stream_with_parameters(self):
         """Test that parameters are passed correctly to the underlying manager."""
-        from src.api.services.llm_service import LLMService
+        from olivia.api.services.llm import LLMService
 
         manager = MagicMock()
         call_args = {}
@@ -228,10 +228,10 @@ class TestLLMServiceInitialization:
     @pytest.mark.asyncio
     async def test_initialize_success(self):
         """Test successful initialization."""
-        from src.api.services.llm_service import LLMService
+        from olivia.api.services.llm import LLMService
 
-        with patch('src.api.services.llm_service.check_ollama_connection_async', new_callable=AsyncMock, return_value=True):
-            with patch('src.api.services.llm_service.ConversationManager') as mock_manager_class:
+        with patch('olivia.api.services.llm.check_ollama_connection_async', new_callable=AsyncMock, return_value=True):
+            with patch('olivia.api.services.llm.ConversationManager') as mock_manager_class:
                 service = LLMService(
                     model="test-model",
                     system_prompt="Test prompt",
@@ -245,10 +245,10 @@ class TestLLMServiceInitialization:
     @pytest.mark.asyncio
     async def test_initialize_ollama_not_running(self):
         """Test initialization when Ollama is not running."""
-        from src.api.services.llm_service import LLMService
-        from src.api.utils.exceptions import ServiceUnavailableError
+        from olivia.api.errors import ServiceUnavailableError
+        from olivia.api.services.llm import LLMService
 
-        with patch('src.api.services.llm_service.check_ollama_connection_async', new_callable=AsyncMock, return_value=False):
+        with patch('olivia.api.services.llm.check_ollama_connection_async', new_callable=AsyncMock, return_value=False):
             service = LLMService(
                 model="test-model",
                 system_prompt="Test prompt",

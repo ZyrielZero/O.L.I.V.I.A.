@@ -22,7 +22,7 @@ routes; 31 test files / 416 tests; tree is public-safe (templates only, no priva
 **Open items carried forward:** AEC never landed (barge-in is threshold-based — headphones
 recommended); committed baseline is from the wrong machine (RTX 5060 laptop + tinyllama);
 `chat_service.py` is dead code again (zero references); stale old-repo docs in `docs/`;
-integrated code still living under `src/experimental/`.
+integrated code still living under `src/olivia/experimental/`.
 
 ---
 
@@ -70,10 +70,10 @@ integrated code still living under `src/experimental/`.
 ## Phase 0 — Repo Cleanup (before the public flip, ~half a day)
 
 ### 0.0 Verified removal list (18 files, audited 2026-07-03 — one commit per group)
-**Dead code:** `src/api/services/chat_service.py`; `tests/integration/test_chat_flow.py`
-(tests the corpse); `src/core/tools/web_search.py` + the `src/core/tools/` package
+**Dead code:** `src/olivia/api/services/chat_service.py`; `tests/integration/test_chat_flow.py`
+(tests the corpse); `src/olivia/core/tools/web_search.py` + the `src/olivia/core/tools/` package
 (only consumer was chat_service; offline project — also delete its loading block at
-`main.py:193-197`); `src/flet_app/layouts/` (empty package).
+`main.py:193-197`); `src/olivia/ui/layouts/` (empty package).
 **Old-repo ghost docs:** `docs/OPTIMIZATION_ROADMAP.md`; `docs/OPTIMIZATION_FINDINGS.md`;
 `docs/technical/TTS_OPTIMIZATION.md`; `tests/QA_REPORT.md` (Jan 2026 snapshot, references
 deleted modules). The archived repo keeps the history.
@@ -91,15 +91,15 @@ before touching that folder; update `tools/model_engineering/README.md` after de
 references three removed files). Suite + ruff green after every group.
 
 ### 0.1 Delete dead code
-- `src/api/services/chat_service.py` — zero references anywhere. Delete it. Third time
+- `src/olivia/api/services/chat_service.py` — zero references anywhere. Delete it. Third time
   flagging this file; make it the last
 - After deleting, run the full suite + `ruff check` to confirm nothing breaks
 
 ### 0.2 Promote integrated "experimental" code
 - `dreaming.py` and `fact_extractor.py` are imported by `main.py`'s lifespan — they're
-  production, not experiments. Move to `src/core/memory/`, fix imports
+  production, not experiments. Move to `src/olivia/core/memory/`, fix imports
 - `wake_word_enhanced.py` genuinely is experimental — it stays, and becomes the only thing
-  in `src/experimental/`
+  in `src/olivia/experimental/`
 - Structure should tell the truth about what's load-bearing
 
 ### 0.3 Purge stale docs

@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
-from src.core.llm.ollama_client import (
+from olivia.core.llm.ollama_client import (
     GEN_PARAMS,
     STOP_TOKENS,
     ConversationManager,
@@ -245,7 +245,7 @@ async def test_history_unchanged_when_request_fails():
     manager._client = MagicMock()
     manager._client.stream = MagicMock(side_effect=httpx.ConnectError("refused"))
 
-    from src.core.llm.ollama_client import OllamaConnectionError
+    from olivia.core.llm.ollama_client import OllamaConnectionError
 
     with pytest.raises(OllamaConnectionError):
         async for _ in manager.chat_stream_async("Hello?"):

@@ -175,8 +175,8 @@ async def test_service_restart_after_failure():
 @pytest.mark.asyncio
 async def test_dependency_injection_service_lookup():
     """Dependency injection correctly looks up services."""
-    from src.api import dependencies
-    from src.api.container import get_container
+    from olivia.api import dependencies
+    from olivia.api.container import get_container
 
     container = get_container()
     original_llm = container.llm
