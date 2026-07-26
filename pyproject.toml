@@ -65,9 +65,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/ZyrielZero/O.L.I.V.I.A."
-Documentation = "https://github.com/ZyrielZero/O.L.I.V.I.A./tree/main/docs"
-Repository = "https://github.com/ZyrielZero/O.L.I.V.I.A."
+Homepage = "https://github.com/ZyrielZero/OLIVIA"
+Documentation = "https://github.com/ZyrielZero/OLIVIA/tree/main/docs"
+Repository = "https://github.com/ZyrielZero/OLIVIA"
 
 [project.optional-dependencies]
 dev = [

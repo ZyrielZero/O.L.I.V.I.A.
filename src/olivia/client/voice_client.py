@@ -7,6 +7,7 @@ protocol events through the on_event callback.
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 from typing import Awaitable, Callable, Optional
@@ -35,6 +36,7 @@ class VoiceClient:
         self._tasks: list[asyncio.Task] = []
         self._out: Optional[AudioOutput] = None
         self._running = False
+        self._playback_acked = False  # one playback_start per response
 
     @property
     def is_running(self) -> bool:
@@ -129,6 +131,17 @@ class VoiceClient:
                         arr = np.frombuffer(message, dtype=np.int16).astype(np.float32)
                         arr /= 32767.0
                         self._out.write(arr)
+                        if not self._playback_acked:
+                            # Closes the last stage of the latency harness:
+                            # the server can time everything up to the byte
+                            # leaving the socket, but only the client knows
+                            # when audio reached the output device. Queued as
+                            # text so _sender emits a control frame, not audio.
+                            self._playback_acked = True
+                            with contextlib.suppress(asyncio.QueueFull):
+                                self._send_q.put_nowait(
+                                    json.dumps({"type": "playback_start"})
+                                )
                     continue
 
                 try:
@@ -138,6 +151,7 @@ class VoiceClient:
 
                 kind = event.get("type")
                 if kind == "audio_start":
+                    self._playback_acked = False
                     sr = int(event.get("sample_rate", 24000))
                     if self._out is None or self._out.sample_rate != sr:
                         if self._out:
