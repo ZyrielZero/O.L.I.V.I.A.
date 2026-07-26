@@ -22,15 +22,21 @@ jobs:
       - name: Install PortAudio (sounddevice runtime)
         run: sudo apt-get update && sudo apt-get install -y libportaudio2
 
+      - name: Assert requirements-ci.txt matches the pinned requirements
+        run: python tools/gen_ci_constraints.py --check
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           # CPU torch first so the torch floor resolves without the CUDA wheel
           pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-          pip install -e ".[dev]"
+          # requirements-ci.txt constrains everything except torch to the pinned
+          # stack. Without it, `.[dev]` resolves pyproject's `>=` floors and CI
+          # validates a different dependency set than the one developed against.
+          pip install -c requirements-ci.txt -e ".[dev]"
 
       - name: Run fast tests with coverage
-        run: pytest tests/ -m "not slow and not gpu" -v --tb=short -x --cov=olivia --cov-report=term-missing --cov-report=xml
+        run: pytest tests/ -m "not slow and not gpu" -v --tb=short --cov=olivia --cov-report=term-missing --cov-report=xml
 
       - name: Upload coverage report
         uses: actions/upload-artifact@v4
@@ -58,7 +64,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-          pip install -e ".[dev]"
+          # requirements-ci.txt constrains everything except torch to the pinned
+          # stack. Without it, `.[dev]` resolves pyproject's `>=` floors and CI
+          # validates a different dependency set than the one developed against.
+          pip install -c requirements-ci.txt -e ".[dev]"
 
       # CPU-safe micro-benchmarks only — GPU voice-pipeline numbers can never
       # come from CI; those come from tools/bench.py on the dev machine
@@ -83,7 +92,9 @@ jobs:
           python-version: "3.11"
 
       - name: Install ruff
-        run: pip install ruff==0.14.13  # pinned to requirements-dev.txt
+        # Same constraints file as the other jobs, so the lint job and the test
+        # job can never disagree about which ruff rule set is in force.
+        run: pip install -c requirements-ci.txt ruff
 
       - name: Run linter
         run: ruff check src/ tests/ tools/ run_olivia.py run_console.py
@@ -130,14 +141,17 @@ jobs:
           python-version: "3.11"
 
       - name: Install pip-audit
-        run: pip install pip-audit==2.10.1  # pinned to requirements-dev.txt
+        run: pip install -c requirements-ci.txt pip-audit
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           # CPU torch first so the torch floor resolves without the CUDA wheel
           pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-          pip install -e ".[dev]"
+          # requirements-ci.txt constrains everything except torch to the pinned
+          # stack. Without it, `.[dev]` resolves pyproject's `>=` floors and CI
+          # validates a different dependency set than the one developed against.
+          pip install -c requirements-ci.txt -e ".[dev]"
 
       # Triaged 2026-07-03. Ignored (each deferred or not applicable, not dismissed):
       # - transformers 4.57.6 (PYSEC-2025-217, CVE-2026-1839, CVE-2026-4372):

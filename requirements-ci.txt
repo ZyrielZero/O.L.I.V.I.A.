@@ -1,0 +1,53 @@
+# CI constraints - the pinned runtime stack, minus the CUDA wheels.
+#
+# requirements.txt is deliberately not CI-installable: it pins torch==2.10.0+cu128
+# from the PyTorch index. But installing `.[dev]` alone resolves pyproject's `>=`
+# floors, so CI was validating a *different* dependency set than the one you develop
+# against (chromadb 1.5.9 vs the pinned 1.4.1, silero-vad 6.2.1 vs 5.1.2, and so on).
+#
+# This file is that stack expressed as pip constraints. CI installs CPU torch first,
+# then `pip install -c requirements-ci.txt -e ".[dev]"`, so every non-torch package
+# resolves to the pinned version while torch stays CPU.
+#
+# GENERATED FILE - do not edit by hand.
+# Regenerate with: python tools/gen_ci_constraints.py
+
+ollama==0.6.1
+python-dotenv==1.2.1
+PyYAML==6.0.3
+chromadb==1.4.1
+sentence-transformers==5.2.0
+librosa==0.11.0
+s3tokenizer==0.3.0
+transformers==4.57.6
+diffusers==0.29.0
+resemble-perth==1.0.1
+conformer==0.3.2
+safetensors==0.5.3
+omegaconf==2.3.0
+sounddevice==0.5.3
+soundfile==0.13.1
+faster-whisper==1.2.1
+av==16.1.0
+silero-vad==5.1.2
+numpy==1.25.2
+scipy==1.16.3
+requests==2.32.5
+beautifulsoup4==4.14.3
+trafilatura==2.0.0
+fastapi==0.139.0
+starlette==1.3.1  # >=1.3.1 fixes PYSEC-2026-161/248/249, CVE-2026-48817/48818
+uvicorn==0.40.0
+pydantic==2.11.10
+pydantic-settings==2.12.0
+websockets==15.0.1
+python-multipart==0.0.21
+flet==0.80.3
+httpx==0.28.1
+pytest==9.0.2
+pytest-asyncio==1.3.0
+pytest-cov==7.0.0
+pytest-benchmark==5.2.3
+ruff==0.14.13
+pip-audit==2.10.1
+psutil==7.2.1
