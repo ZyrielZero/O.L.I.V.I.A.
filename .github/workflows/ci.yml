@@ -19,14 +19,26 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
 
+    # The repository is named "O.L.I.V.I.A." - with a trailing period. Windows
+    # cannot create a directory whose name ends in a dot, so the default
+    # workspace path D:\a\O.L.I.V.I.A.\O.L.I.V.I.A. cannot exist and checkout
+    # fails before a single test runs. Checking out to a fixed, dot-free
+    # directory sidesteps it on both runners without renaming the repo.
+    defaults:
+      run:
+        working-directory: repo
+
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: repo
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: "pip"
+          cache-dependency-path: repo/requirements*.txt
 
       - name: Install PortAudio (sounddevice runtime)
         # Linux only: the sounddevice wheel bundles PortAudio on Windows. The
@@ -56,7 +68,9 @@ jobs:
         if: always()
         with:
           name: coverage-report-${{ matrix.os }}
-          path: coverage.xml
+          # Actions do not honour defaults.run.working-directory, so this path
+          # is relative to the workspace root, not to the checkout directory.
+          path: repo/coverage.xml
 
       - name: Run smoke tests
         run: pytest tests/smoke/ -v --tb=short
@@ -154,8 +168,13 @@ jobs:
           python-version: "3.11"
 
       - name: Build wheel
+        # --no-isolation means build does NOT install the build-system requires
+        # from pyproject, so setuptools' backend has to find `wheel` already
+        # present. It wasn't, and the job died with "Missing dependencies:
+        # wheel" before reaching the assertion below - so the gate guarding
+        # against a code-less wheel had never once executed.
         run: |
-          python -m pip install --upgrade pip build
+          python -m pip install --upgrade pip build wheel setuptools
           python -m build --wheel --no-isolation -o dist
 
       - name: Assert the wheel actually contains the package
