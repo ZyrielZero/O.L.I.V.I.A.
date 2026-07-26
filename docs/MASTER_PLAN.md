@@ -1,10 +1,12 @@
 # O.L.I.V.I.A. Master Plan v2
 
-> **Superseded for anything with a date on it.** `OLIVIA_Master_Reference_rev2.docx`
-> (26 Jul 2026) is the plan of record: the v1.0 Definition of Done, the five sprints, and
-> the Momentum Rules all live there, with corrections accumulating in `REV3_CORRECTIONS.md`
-> and per-sprint conclusions in `SPRINT_LOG.md`. This document remains accurate as the
-> engineering-state record of what landed through Phase 2 and as the standing-rules list.
+> **Superseded for anything with a date on it.** The Master Reference rev2 (26 Jul 2026) is
+> the plan of record: the v1.0 Definition of Done, the five sprints, and the Momentum Rules
+> all live there. It is held locally and deliberately not published — it carries personal
+> context alongside the engineering plan — so its public surface is `REV3_CORRECTIONS.md`
+> (what it got wrong) and `SPRINT_LOG.md` (what each sprint concluded). This document remains
+> accurate as the engineering-state record of what landed through Phase 2, and as the
+> standing-rules list.
 
 > Written 2026-07-03 against the fresh `O.L.I.V.I.A.` repo, after verifying in code what
 > actually landed. Supersedes the old master plan entirely — old phases -1 through 0.75, most

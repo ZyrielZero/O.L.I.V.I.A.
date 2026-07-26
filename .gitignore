@@ -17,6 +17,11 @@ lora/
 .env.*
 !.env.example
 
+# Plan of record. Deliberately unpublished: it carries personal contact details
+# and candid personal context alongside the engineering plan. The parts that
+# belong in a public repo live in docs/REV3_CORRECTIONS.md and docs/SPRINT_LOG.md.
+docs/OLIVIA_Master_Reference_rev*.docx
+
 # Runtime data
 data/memory_db/
 data/logs/
