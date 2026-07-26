@@ -18,5 +18,15 @@ create them. This page is the reconstitution contract.
 
 This repository's history was re-initialized on 2026-07-02 (master plan Phase -1) so that
 no private asset ever appears in a public commit. The prior history (through commit
-`e090062`) is archived locally at `.git-archive/` and in the private GitHub repo
-`ZyrielZero/O.L.I.V.I.A.`. Do not push this repository to that remote.
+`e090062`) is archived separately and is not reachable from any ref here.
+
+`origin` is the public repository and is the correct and only push target. An earlier
+version of this page warned against pushing to it — that warning was written before the
+public flip, when the same URL named the private pre-flip repo, and it is no longer
+accurate. What it was protecting is still true and is what the table above enforces: the
+persona, the voice reference, the checkpoints and the training data are gitignored and
+must never enter a commit.
+
+Two things beyond that table stay out of git for the same reason: `.env`, and the Master
+Reference plan document, which carries personal context alongside the engineering plan.
+`docs/SPRINT_LOG.md` and `docs/REV3_CORRECTIONS.md` are its public surface.
