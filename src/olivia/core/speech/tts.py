@@ -297,13 +297,16 @@ class ChatterBoxEngine:
         # Check VRAM pressure — reduce-overhead uses extra memory for caching
         if torch.cuda.is_available() and self.config.device == "cuda":
             try:
-                total = torch.cuda.get_device_properties(0).total_mem
+                total = torch.cuda.get_device_properties(0).total_memory
                 reserved = torch.cuda.memory_reserved()
                 if reserved / total > 0.75 and mode == "reduce-overhead":
                     mode = "default"
                     log.info("VRAM pressure high, downgrading to compile mode: default")
-            except Exception:
-                pass
+            except (AttributeError, RuntimeError, ZeroDivisionError) as e:
+                # Was `.total_mem`, which does not exist on any torch build, so
+                # this raised AttributeError every call and the downgrade never
+                # fired. Narrowed and logged so the next such typo is visible.
+                log.warning(f"VRAM pressure check unavailable ({type(e).__name__}: {e})")
 
         try:
             log.info(f"Compiling TTS sub-components with mode: {mode}...")
@@ -659,15 +662,26 @@ class ChatterBoxEngine:
 
         self._generation_count += 1
         if self._generation_count % self.config.memory_cleanup_interval == 0:
-            # Only cleanup when VRAM pressure is high (>80% reserved)
+            # Only cleanup when VRAM pressure is high (>80% reserved).
+            #
+            # This previously read `.total_mem` (no such attribute) and the
+            # except branch called _cleanup_cuda_memory() unconditionally - so
+            # empty_cache() + synchronize() ran every N generations regardless
+            # of pressure, on the latency-critical path, which is the exact
+            # inverse of the intent. If the probe fails we now skip the cleanup
+            # and say so, because a stall is worse than a missed reclaim.
             if torch.cuda.is_available() and self.config.device == "cuda":
                 try:
-                    total = torch.cuda.get_device_properties(0).total_mem
+                    total = torch.cuda.get_device_properties(0).total_memory
                     reserved = torch.cuda.memory_reserved()
-                    if reserved / total > 0.8:
+                except (AttributeError, RuntimeError) as e:
+                    log.warning(
+                        f"VRAM probe failed, skipping cleanup "
+                        f"({type(e).__name__}: {e})"
+                    )
+                else:
+                    if total and reserved / total > 0.8:
                         self._cleanup_cuda_memory()
-                except Exception:
-                    self._cleanup_cuda_memory()
 
     def speak_blocking(self, text: str) -> None:
         """Synthesize and play, blocking until complete."""
@@ -713,10 +727,15 @@ class ChatterBoxEngine:
                 log.warning(f"CUDA memory cleanup failed: {e}")
 
     def close(self) -> None:
-        """Clean up resources."""
+        """Clean up resources and release the model."""
         self.stop()
-        self._cleanup_cuda_memory()
+        # Drop the model reference BEFORE reclaiming: empty_cache() only frees
+        # blocks nothing still references. Leaving self._model set while
+        # clearing _loaded also let a second load_model() build a new model
+        # alongside the live one, doubling VRAM instead of reusing it.
+        self._model = None
         self._loaded = False
+        self._cleanup_cuda_memory()
         log.info("ChatterBox engine closed")
 
 

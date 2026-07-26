@@ -176,3 +176,71 @@ def test_tts_engine_wrapper_compatibility():
         assert TTSEngine is not None
     except ImportError as e:
         pytest.skip(f"TTSEngine not available: {e}")
+
+
+# ===== Regression: the CUDA VRAM guard =====
+
+@pytest.mark.unit
+def test_vram_probe_uses_the_attribute_torch_actually_has():
+    """The guard must read total_memory, not total_mem.
+
+    Regression: both probe sites read `.total_mem`, which exists on no torch
+    build. Each raised AttributeError on every call, so the compile-mode
+    downgrade never fired and the periodic-cleanup except branch ran
+    empty_cache() + synchronize() unconditionally on the hot path.
+    """
+    import inspect
+
+    from olivia.core.speech import tts
+
+    source = inspect.getsource(tts)
+    code = "\n".join(
+        line for line in source.splitlines() if not line.lstrip().startswith("#")
+    )
+    assert ".total_mem\n" not in code + "\n"
+    assert ".total_mem " not in code
+    assert ".total_memory" in code
+
+
+@pytest.mark.unit
+def test_close_releases_the_model_reference():
+    """close() must null _model, or empty_cache() cannot reclaim the weights.
+
+    Regression: close() cleared _loaded but left _model set, so VRAM was never
+    actually released and a subsequent load_model() could build a second model
+    while the first was still live.
+    """
+    from olivia.core.speech.tts import ChatterBoxEngine
+
+    engine = ChatterBoxEngine.__new__(ChatterBoxEngine)
+    engine._model = object()
+    engine._loaded = True
+    engine.stop = lambda: None
+    engine._cleanup_cuda_memory = lambda: None
+
+    ChatterBoxEngine.close(engine)
+
+    assert engine._model is None
+    assert engine._loaded is False
+
+
+@pytest.mark.unit
+def test_failed_vram_probe_does_not_trigger_cleanup():
+    """A failing probe must skip the reclaim, not force it.
+
+    Regression: the except branch called _cleanup_cuda_memory() unconditionally
+    - the inverse of "only clean up under pressure" - so a stall ran every N
+    generations on the latency-critical path.
+    """
+    import inspect
+
+    from olivia.core.speech.tts import ChatterBoxEngine
+
+    source = inspect.getsource(ChatterBoxEngine._finalize_metrics)
+    lines = [ln.strip() for ln in source.splitlines()]
+    for i, line in enumerate(lines):
+        if line.startswith("except"):
+            following = lines[i + 1 : i + 4]
+            assert not any(
+                "self._cleanup_cuda_memory()" in nxt for nxt in following
+            ), "cleanup must not run from the probe's except branch"
