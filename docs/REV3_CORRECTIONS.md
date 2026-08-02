@@ -144,3 +144,45 @@ change. The still-pending silence sweep now runs on the desktop, since the
 desktop is where the application will live; its report should say so. The
 laptop remains a secondary target, so where 8 GB feasibility notes exist (the
 capped QLoRA run), keep them.
+
+## G. Sprint 4's fit question, answered with data (2 Aug 2026)
+
+§8.1's "verify before Sprint 4 week" is done: 10 real QLoRA optimizer steps on
+Qwen3-8B (unsloth/Qwen3-8B-bnb-4bit nf4, r=16/α=16, all 7 linear targets,
+0.53 % trainable, embeddings/LM-head frozen, gradient checkpointing, batch 1,
+accum 4, PagedAdamW8bit) per sequence length, on the 4080 SUPER, Unsloth
+2026.8.1 and plain transformers+PEFT measured side by side. Loss fell
+~13.07 → ~12.08 on every run and the two trainers agree to ~0.01, so the steps
+were real. "Own" = peak device memory over the pre-load baseline.
+
+| trainer | seq 512 | 1024 | 2048 | 4096 |
+|---|---|---|---|---|
+| Unsloth (own GiB) | 6.85 | 7.36 | 8.36 | 9.83 |
+| plain PEFT, lean (own GiB) | 7.78 | 9.43 | 14.19 | OOM/spill |
+
+**Desktop verdict: fits comfortably with Unsloth** — 4096 tokens leaves >4 GiB
+headroom against ~13.9 GiB free, and the ceiling was not reached. The rented
+cloud-GPU fallback is not needed for desktop training. The qualifier is the
+trainer, not the card: at 2048 Unsloth saves ~3.2 GiB allocated (~5 GiB
+reserved) mostly by never materialising the 151,936-vocab logit tensor.
+
+**Laptop (8 GB-capped emulation on sm_89 — capacity projection, not a kernel
+measurement): seq 512 fits, 1024 is marginal by ~1 MiB, 2048 OOMs.** Plain
+PEFT does not fit the laptop at any length. Cloud fallback is now a
+contingency for laptop-only training above 512 tokens only.
+
+Three findings to carry into Sprint 4:
+
+1. `prepare_model_for_kbit_training` — the default in most QLoRA tutorials —
+   upcasts every non-quantised parameter to fp32: +4.15 GiB of pure overhead
+   (embed_tokens and lm_head go 1.16 → 2.32 GiB each). That alone disqualifies
+   an 8 GB card before any activation exists. Do not use it; Unsloth doesn't.
+2. Unsloth's advantage grows with sequence length (logits + far less
+   fragmentation: ~0.9 GiB alloc-to-reserved gap vs 2.59 for PEFT at 2048).
+3. On Windows, exceeding VRAM does not raise OOM — WDDM silently spills into
+   shared host memory and thrashes (observed: 4.97 GiB spilled at 100 % util).
+   Any fit gate must assert against measured VRAM or a hard allocator cap;
+   "it ran" is not evidence it fit.
+
+Caveat: fixed-length synthetic batches; real variable-length SFT data with
+packing will shift peaks either way.
