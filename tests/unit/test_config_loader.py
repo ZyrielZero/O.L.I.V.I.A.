@@ -308,3 +308,54 @@ class TestConfigSingleton:
 
         # config3 should be the reloaded instance
         assert config3 is config_module._config
+
+
+class TestConfigLoadErrors:
+    """Tests for the narrowed load() error handling."""
+
+    @pytest.mark.unit
+    def test_malformed_yaml_falls_back_to_defaults(self, tmp_path):
+        """A YAML syntax error is reported and defaults are used."""
+        bad = tmp_path / "character.yaml"
+        bad.write_text("name: [unclosed\n", encoding="utf-8")
+
+        config = Config(config_path=str(bad))
+
+        assert config.get("name") == "O.L.I.V.I.A"
+
+    @pytest.mark.unit
+    def test_unreadable_file_falls_back_to_defaults(self, tmp_path, monkeypatch):
+        """An OS-level read failure is reported and defaults are used."""
+        path = tmp_path / "character.yaml"
+        path.write_text("name: Whatever\n", encoding="utf-8")
+
+        import builtins
+
+        real_open = builtins.open
+
+        def refusing_open(file, *args, **kwargs):
+            if str(file) == str(path):
+                raise PermissionError("locked by another process")
+            return real_open(file, *args, **kwargs)
+
+        monkeypatch.setattr(builtins, "open", refusing_open)
+
+        config = Config(config_path=str(path))
+
+        assert config.get("name") == "O.L.I.V.I.A"
+
+    @pytest.mark.unit
+    def test_unexpected_loader_error_propagates(self, tmp_path, monkeypatch):
+        """A failure that isn't an IO or YAML problem is no longer swallowed."""
+        path = tmp_path / "character.yaml"
+        path.write_text("name: Whatever\n", encoding="utf-8")
+
+        import olivia.settings.character as character_module
+
+        def exploding_load(_stream):
+            raise RecursionError("yaml loader blew the stack")
+
+        monkeypatch.setattr(character_module.yaml, "safe_load", exploding_load)
+
+        with pytest.raises(RecursionError, match="blew the stack"):
+            Config(config_path=str(path))

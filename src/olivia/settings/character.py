@@ -49,8 +49,8 @@ class Config:
             with open(self.config_path, "r", encoding="utf-8") as f:
                 self._data = yaml.safe_load(f) or {}
             log.info(f"Config loaded: {self.config_path}")
-        except Exception as e:
-            log.error(f"Config load error: {e}, using defaults")
+        except (OSError, UnicodeDecodeError, yaml.YAMLError) as e:
+            log.error(f"Config load error: {type(e).__name__}: {e}, using defaults")
             self._data = self._defaults.copy()
 
     def _get_defaults(self) -> Dict[str, Any]:
