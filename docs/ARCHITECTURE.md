@@ -1,186 +1,301 @@
 # O.L.I.V.I.A. Architecture
 
-> **Getting Started?** See the [main README](../README.md) for setup instructions and features.
+Structure and data flow. For module-level detail (classes, constants, contracts)
+see [TECHNICAL_DOCUMENTATION.md](TECHNICAL_DOCUMENTATION.md). For the roadmap see
+[MASTER_PLAN.md](MASTER_PLAN.md); for what each sprint concluded see
+[SPRINT_LOG.md](SPRINT_LOG.md) and [REV3_CORRECTIONS.md](REV3_CORRECTIONS.md).
 
 ## Overview
 
-O.L.I.V.I.A. is built with a clean separation between backend and frontend:
-- **Backend**: FastAPI server exposing REST/WebSocket APIs
-- **Frontend**: Flet desktop UI (with support for other UIs)
+O.L.I.V.I.A. is a fully-local voice assistant. Everything runs on the machine:
+Silero VAD → faster-whisper STT → ChromaDB memory → Ollama LLM → ChatterBox TTS.
+There is no web search, telemetry, or external network dependency beyond the
+local Ollama server.
 
-This design lets you use O.L.I.V.I.A. through different interfaces — desktop app, web UI, direct API calls, whatever you need. Audio capture and playback live on the client side of `/ws/voice`, so the backend can run on a different machine than the microphone.
+The split is backend/frontend:
 
-## System Architecture
+- **Backend** — FastAPI app exposing REST, SSE and a WebSocket voice endpoint.
+- **Frontend** — Flet desktop UI, plus a terminal client.
+
+Audio capture and playback for `/ws/voice` happen **client-side**: the server
+never touches the microphone or speaker for a WebSocket session, so the backend
+could run on a different machine than the mic.
+
+Python is **3.11 only** (`requires-python = ">=3.11,<3.12"`).
+
+### Hardware
+
+The primary machine for development and runtime is an **RTX 4080 SUPER desktop,
+16 GB** (sm_89), as of 2 August 2026 — see `REV3_CORRECTIONS.md` §F. The resident
+set (Ollama ~6 GB, ChatterBox ~2 GB, Whisper ~1 GB, embeddings ~0.5 GB) fits with
+headroom there.
+
+**Sprint 0 ran on a different machine.** Every measurement it committed — the
+bench JSON in `benchmarks/results/`, the `peak_vram_mb` samples, the §4.3 latency
+marks — came from an **RTX 5060 Laptop, ~8 GB** (`REV3_CORRECTIONS.md` §A), and
+those numbers are laptop numbers. Label desktop results as desktop results, and
+never diff a desktop run against a laptop run: a machine change is not a code
+change, and the regression gate cannot tell the difference. The laptop remains a
+secondary target, so 8 GB feasibility notes stay where they exist.
+
+## System architecture
 
 ```
-┌─────────────────────────────────────────┐
-│         Flet Desktop UI                 │
-│  (src/olivia/ui/)                        │
-│  - Chat interface with streaming        │
-│  - Mic capture -> /ws/voice             │
-│  - Status indicators                    │
-└──────────────┬──────────────────────────┘
-               │ HTTP + WebSocket
-               │
-┌──────────────┴──────────────────────────┐
-│       FastAPI Backend                   │
-│  (src/olivia/api/)                             │
-│  - REST + WebSocket endpoints           │
-│  - Service container (DI)               │
-│  - LLM, Memory, STT, TTS services       │
-│  - Background memory (dreaming +        │
-│    fact extraction) in the lifespan     │
-└──────────────┬──────────────────────────┘
-               │
-┌──────────────┴──────────────────────────┐
-│         O.L.I.V.I.A. Core               │
-│  (src/olivia/core/)                            │
-│  - Ollama client (LLM)                  │
-│  - ChromaDB memory + dreaming           │
-│  - faster-whisper STT, ChatterBox TTS   │
-└─────────────────────────────────────────┘
+┌──────────────────────────────────────────────┐
+│  Flet desktop UI      src/olivia/ui/         │
+│  Terminal client      src/olivia/client/     │
+│  - streaming chat, mic capture, playback     │
+└───────────────┬──────────────────────────────┘
+                │ HTTP + SSE + WebSocket
+┌───────────────┴──────────────────────────────┐
+│  FastAPI backend      src/olivia/api/        │
+│  - app.py lifespan (two-phase startup)       │
+│  - container.py service container (DI)       │
+│  - routes/  chat, voice, memory, settings,   │
+│             health                           │
+│  - services/ llm, memory, stt, tts,          │
+│              tts_queue, settings, state      │
+└───────────────┬──────────────────────────────┘
+                │
+┌───────────────┴──────────────────────────────┐
+│  Engines              src/olivia/core/       │
+│  - llm/ollama_client.py    Ollama HTTP       │
+│  - speech/stt.py           faster-whisper    │
+│  - speech/tts.py           ChatterBox        │
+│  - memory/                 ChromaDB, dreaming│
+│                            fact extraction   │
+└──────────────────────────────────────────────┘
+        supported by  audio/  text/  settings/  observability/
 ```
 
-## Running O.L.I.V.I.A.
-
-### Launch Everything (Recommended)
+## Running
 
 ```bash
-python run_olivia.py
+python run_olivia.py     # FastAPI backend (uvicorn :8000) + Flet UI
+python run_console.py    # terminal client
 ```
 
-Starts both the FastAPI backend and Flet UI in one command.
-Flags: `--api-only`, `--ui-only`, `--no-reload`.
+`run_olivia.py` and `run_console.py` are shims over the console scripts declared
+in `pyproject.toml` (`olivia = olivia.__main__:main`,
+`olivia-console = olivia.client.console:run`), so `python -m olivia` is
+equivalent. Launcher flags: `--api-only`, `--ui-only`, `--no-reload`.
 
-Access interactive API docs at http://localhost:8000/docs
+Interactive API docs: <http://localhost:8000/docs>.
 
-There is also a console client: `python run_console.py`.
+## Directory structure
 
-## Directory Structure
+src-layout: the installable package is `olivia` under `src/olivia/`. Tests never
+touch `sys.path` — the package is installed editable and imported as `olivia`.
 
 ```
-project-olivia-ai/
-├── src/
-│   ├── api/                   # FastAPI Backend
-│   │   ├── models/            # Pydantic schemas
-│   │   ├── routes/            # chat, health, memory, settings, voice
-│   │   ├── services/          # Service wrappers + audio output/queue
-│   │   ├── utils/             # Utilities
-│   │   ├── main.py            # FastAPI app + lifespan
-│   │   ├── container.py       # Service container
-│   │   ├── config.py          # Configuration
-│   │   └── dependencies.py    # Dependency injection
-│   │
-│   ├── flet_app/              # Flet Desktop UI
-│   │   ├── components/        # UI components
-│   │   ├── services/          # API client, voice client, state
-│   │   ├── utils/             # UI utilities
-│   │   ├── main.py            # Flet entry point
-│   │   ├── app.py             # Main app class
-│   │   └── theme.py           # Theme system
-│   │
-│   ├── core/                  # Core Systems
-│   │   ├── llm/               # Ollama integration
-│   │   ├── speech/            # Speech I/O (STT/TTS)
-│   │   └── memory/            # ChromaDB storage, dreaming, fact extraction
-│   │
-│   ├── experimental/          # Unwired experiments (enhanced wake word)
-│   ├── config/                # Configuration
-│   └── utils/                 # Shared utilities
-│
-├── tools/                     # bench.py, bench_compare.py, model_engineering/
-├── benchmarks/results/        # Committed benchmark history
-├── tests/                     # Pytest suite (unit, integration, smoke, benchmarks)
-└── run_olivia.py              # Unified launcher
+olivia/
+├── src/olivia/
+│   ├── __main__.py            # unified launcher (`python -m olivia`)
+│   ├── api/                   # FastAPI backend
+│   │   ├── app.py             # app object + lifespan
+│   │   ├── container.py       # ServiceContainer (typed DI singleton)
+│   │   ├── dependencies.py    # FastAPI dependency providers + type aliases
+│   │   ├── middleware.py      # LoggingMiddleware, ErrorHandlingMiddleware
+│   │   ├── errors.py          # six flat service exception types
+│   │   ├── protocols.py       # service interfaces
+│   │   ├── models/            # chat.py, common.py — pydantic schemas
+│   │   ├── routes/            # chat, voice, memory, settings, health
+│   │   └── services/          # llm, memory, stt, tts, tts_queue,
+│   │                          #   settings, state
+│   ├── core/                  # engines; no dependency on api/ or ui/
+│   │   ├── llm/ollama_client.py
+│   │   ├── speech/stt.py      # faster-whisper + Silero VAD
+│   │   ├── speech/stt_parakeet.py  # Parakeet TDT 0.6B v2 (onnx-asr, STT_BACKEND=parakeet)
+│   │   ├── speech/tts.py      # ChatterBox
+│   │   └── memory/            # smart_memory, dreaming, fact_extractor
+│   ├── audio/                 # output.py (ring-buffered playback),
+│   │                          #   processing.py (validation/crossfade),
+│   │                          #   convert.py (PCM ↔ numpy)
+│   ├── text/                  # sentence_buffer.py, tts_sanitizer.py
+│   ├── client/                # api_client.py, voice_client.py, console.py
+│   ├── ui/                    # Flet app: app.py, main.py, theme.py, state.py,
+│   │                          #   animations.py, components/, assets/
+│   ├── settings/              # api.py (env config), character.py (YAML persona)
+│   ├── observability/         # logger.py, metrics.py
+│   └── experimental/          # wakeword.py — imported by nothing
+├── config/                    # Modelfile.template, character.template.yaml
+├── tools/                     # bench, sweep, bench_compare, gen_ci_constraints,
+│                              #   data generation, eval/, model_engineering/
+├── benchmarks/results/        # committed benchmark history (bench.py schema)
+├── tests/                     # unit, api, integration, benchmarks,
+│                              #   personality, smoke, ui
+├── docs/
+├── data/                      # runtime: memory_db, logs, settings.json (gitignored)
+└── run_olivia.py, run_console.py
 ```
 
-## API Endpoints
+**Layering rule:** dependencies point downward only.
+`ui`/`client` → `api` → `core` → `audio`/`text`. `settings` and `observability`
+are leaves anything may import. Nothing imports `ui`, and nothing outside
+`experimental/` imports from it.
 
-- **GET /health** — full health check for all services; includes rolling voice-pipeline latency metrics
-- **GET /health/live** — liveness probe
-- **POST /api/chat** — text chat; non-streaming or Server-Sent Events stream
-- **DELETE /api/history** — clear conversation history
-- **GET/POST /api/memory**, **DELETE /api/memory/{entry_id}**, **GET /api/memory/stats** — memory management
-- **GET/PUT /api/settings** — runtime settings
-- **WebSocket /ws/voice** — full-duplex voice pipeline (client mic audio in, STT → LLM → TTS audio out, barge-in)
+Private assets are gitignored by design and the repo ships templates only:
+`config/character.yaml`, the voice reference wav, training data, `*.gguf`,
+`data/settings.json`, `data/latency_log.jsonl`.
 
-## Current Features
+## API endpoints
 
-### Backend (FastAPI)
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/` | API name, version, doc links |
+| GET | `/health` | Per-service status, uptime, rolling latency windows |
+| GET | `/health/live` | Liveness probe |
+| POST | `/api/chat` | Chat; `stream=true` (default) returns SSE, else JSON |
+| DELETE | `/api/history` | Clear LLM conversation history |
+| GET | `/api/memory` | Browse or semantically search one tier (`?type=`, `?query=`, `?n_results=`) |
+| POST | `/api/memory` | Manually store a fact (201) |
+| DELETE | `/api/memory/{entry_id}` | Delete one entry |
+| GET | `/api/memory/stats` | Collection counts + on-disk size |
+| GET | `/api/settings` | Current runtime settings |
+| PUT | `/api/settings` | Partial update with PATCH-merge semantics |
+| WS | `/ws/voice` | Full-duplex voice pipeline |
 
-- Service container with dependency injection and lifespan management
-- Streaming chat (SSE) and full-duplex voice over WebSocket
-- Persistent audio output stream with ring buffer, session-scoped TTS queue
-- Background memory systems: dreaming engine (idle consolidation) and hybrid fact extractor
-- Memory TTL pruning scheduled at startup + daily
-- Health checks with rolling latency metrics
+The settings verb is **PUT**, not PATCH, even though the body is partial: omitted
+fields keep their current values and out-of-range values return 422.
 
-### Desktop UI (Flet)
+## Data flow
 
-- Chat interface with streaming token display
-- Mic capture wired to the voice WebSocket
-- Status indicator and connection checking
-- State management and error handling
+### Voice path (WebSocket `/ws/voice`)
 
-### Known Limitations / Planned
+```
+client mic → 16 kHz mono s16le PCM frames → 512-sample chunks → Silero VAD
+  → silence window (silence_end_s) expires → endpoint decision
+  → faster-whisper STT → memory context → Ollama streaming
+  → SentenceBuffer → per-sentence TTS → binary PCM frames → client playback
+```
 
-- Barge-in is threshold-based — headphones recommended; acoustic echo cancellation (AEC) is planned
-- Forward direction lives in [MASTER_PLAN.md](MASTER_PLAN.md)
+The client streams raw PCM up and receives JSON control events (`ready`,
+`speech_start`, `transcript_final`, `token`, `audio_start`/`audio_end`, `done`,
+`barge_in`, `error`, `pong`) interleaved with binary TTS audio frames.
+`transcript_partial` is reserved in the protocol but never emitted —
+faster-whisper is not a streaming decoder.
+
+Barge-in is threshold-based: during playback the VAD threshold is raised and N
+consecutive confident chunks (`barge_in_confirm_chunks`) are required before the
+in-flight response is cancelled. Headphones are recommended; there is no acoustic
+echo cancellation.
+
+The **endpoint decision is the largest latency term**, and `speech_end` — the
+last voiced frame, not the moment the silence window expired — is the timing
+origin for the per-turn log.
+
+### Text path (SSE `POST /api/chat`)
+
+```
+message → memory prefetch (skipped for ≤6 words, capped at 1.5 s)
+  → Ollama streaming → SSE tokens to client
+  → SentenceBuffer → SentenceTTSQueue → speaker
+  → background: store conversation + queue LLM fact extraction
+```
+
+### Two live paths, both synthesise per sentence
+
+- `api/routes/voice.py` synthesises **inside** the token loop
+  (`await speak(sentence)`), which blocks the loop for sentences 2..N. Known
+  Sprint 2 item.
+- `api/routes/chat.py` hands sentences to `SentenceTTSQueue`
+  (`api/services/tts_queue.py`), a two-stage overlapped synth/playback pipeline.
+  The queue is session-scoped and owned by the service layer, so a client closing
+  the SSE stream does not stop playback.
+- `POST /api/chat` with `stream=false` is the only per-response path, and nothing
+  in the app calls it.
+
+### Startup and shutdown
+
+The lifespan in `api/app.py` runs two phases:
+
+1. **Blocking** — character config, then `LLMService` and `MemoryService` in
+   parallel, then the state manager, then the dreaming engine (idle monitoring)
+   and the hybrid fact extractor (background worker). A daily memory TTL pruning
+   loop is scheduled, running once immediately.
+2. **Background** — STT and TTS load as fire-and-forget tasks, so `/health`
+   answers before the heavy models are resident.
+
+Shutdown cancels the lazy-load and maintenance tasks, stops the fact extractor,
+runs a final dreaming pass, then closes the audio device and cleans up TTS and
+LLM in parallel. Note it calls the TTS queue's `stop()`, which cancels the
+workers and **discards** anything still pending — it is not `finish()`, which
+would drain, and nothing calls `finish()` at shutdown. Audio still queued when
+the process exits is dropped.
+
+## Configuration
+
+Two separate systems:
+
+- **Startup config** — `settings/api.py::APIConfig` (pydantic-settings, env vars,
+  `.env`). Validated at construction. Defaults include `HOST=127.0.0.1`,
+  `PORT=8000`, `OLLAMA_MODEL=olivia-finetuned`, `STT_MODEL_SIZE=small.en`,
+  `MEMORY_PERSIST_DIR=data/memory_db`. Copy `.env.example` to `.env` to change.
+- **Runtime settings** — `api/services/settings.py::RuntimeSettings`, persisted to
+  gitignored `data/settings.json` and mutated via `PUT /api/settings`. Covers
+  `vad_threshold`, `silence_end_s`, `barge_in_confirm_chunks`,
+  `tts_exaggeration`, `tts_cfg_weight`, and the four client preference toggles.
+
+The persona is separate again: copy `config/character.template.yaml` to
+`config/character.yaml` (gitignored) and fill in your own character.
+`settings/character.py` loads it and supplies the system prompt.
+
+## Observability
+
+`observability/metrics.py` holds one vocabulary used by `/health`, the per-turn
+log, `tools/bench.py` and `tools/sweep.py`:
+
+- `STAGES` — rolling windows (mean, p95, n) surfaced in the `/health` response.
+- `TURN_MARKS` — per-turn stage marks written as one JSON row per turn, only when
+  the env var `OLIVIA_LATENCY_LOG` names a file.
+
+Recording an undeclared stage name is a build failure:
+`tests/unit/test_metrics.py` greps `src/` for the literals and fails on anything
+not in `STAGES`/`TURN_MARKS`.
 
 ## Development
 
-### Testing
-
 ```bash
-pytest tests/ -m "not slow and not gpu"   # fast suite (what CI runs)
-ruff check src/ tests/                    # lint (Google-style docstrings enforced)
-python tools/bench.py                     # voice-pipeline benchmarks (GPU machine)
+pytest tests/ -m "not slow and not gpu"          # fast suite = what CI runs
+ruff check src/ tests/ tools/ run_olivia.py run_console.py
+python tools/bench.py --tag <tag>                # → benchmarks/results/ (GPU machine)
+python tools/sweep.py --set 0.5                  # silence sweep (GPU machine)
 ```
 
-### Configuration
+`benchmarks/results/` (bench schema) and `benchmarks/baselines/` (sweep schema)
+are separate on purpose: the CI regression gate compares the two newest results
+JSONs and must not compare unlike things.
 
-Copy `.env.example` to `.env` and adjust. Key settings:
+## Why this shape
 
-```bash
-OLLAMA_HOST=http://localhost:11434
-OLLAMA_MODEL=olivia-finetuned
-STT_MODEL_SIZE=small.en
-MEMORY_PERSIST_DIR=data/memory_db
-HOST=127.0.0.1
-PORT=8000
-```
-
-The persona config is private: copy `config/character.template.yaml` to
-`config/character.yaml` (gitignored) and fill in your own character.
-
-## Why This Architecture?
-
-**Separation of Concerns**: Backend logic lives separately from UI code. Makes everything easier to test and maintain.
-
-**Multiple Frontends**: The same backend can power desktop, web, mobile — whatever you want to build.
-
-**Client-side audio**: `/ws/voice` carries the audio, so the backend can live on a home server GPU while clients connect over the LAN.
-
-**Better Testing**: You can test the API independently without dealing with UI.
-
-**Modern Stack**: FastAPI's async architecture with streaming support. Flet's Flutter-based Material Design.
+- **Separation of concerns** — backend logic is testable without the UI.
+- **Multiple frontends** — the same API serves the Flet app, the console client,
+  or anything else that speaks HTTP.
+- **Client-side audio** — `/ws/voice` carries the audio, so the backend can live
+  on a GPU box while a client connects over the LAN.
+- **One latency vocabulary** — the runtime view, the per-turn baseline and the
+  per-commit history all use the same stage names.
 
 ## Troubleshooting
 
 **Backend won't start**
-- Is Ollama running? Check with `ollama list`
-- Is port 8000 available?
-- Check logs for service initialization errors
+- Is Ollama running? `ollama list`
+- Is port 8000 free?
+- Check `data/logs/olivia.log` — the lifespan logs each initialisation step.
 
 **UI can't connect**
-- Make sure backend is running first
-- Check http://localhost:8000/health in browser
-- Verify firewall isn't blocking port 8000
+- Start the backend first; the Flet app polls `/health` on launch.
+- Open <http://localhost:8000/health> in a browser.
+- The client defaults to `http://localhost:8000`.
 
 **Streaming not working**
-- Check browser console for errors
-- Verify FastAPI streaming endpoint works: `curl -N http://localhost:8000/api/chat -d '{"message":"test","stream":true}'`
+```bash
+curl -N -H "Content-Type: application/json" \
+     -d '{"message":"test","stream":true}' \
+     http://localhost:8000/api/chat
+```
+Expect `data: {"token": ..., "done": false}` lines followed by a `done` frame.
 
-## Technical Details
-
-For deep technical documentation, see [TECHNICAL_DOCUMENTATION.md](TECHNICAL_DOCUMENTATION.md).
+**Voice session fails to start**
+- STT and TTS load in the background; `/health` reports them `down` until ready.
+- The wav named by `TTS_VOICE_REFERENCE` must exist or TTS initialisation raises.
