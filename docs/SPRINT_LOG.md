@@ -41,6 +41,17 @@ Two things remain on the table for Sprint 2, in order of value:
    already exists next door — `synthesize_stream()` at `:220` yields through an
    `asyncio.Queue` — and the voice path simply doesn't use it. That is a
    smaller change than it looked.
+
+   **Correction (2 Aug 2026, from the docs audit):** overstated.
+   `synthesize_stream()` has streaming plumbing — the queue, a chunk callback —
+   but its `_synth()` calls `synthesize_to_numpy(text)` and enqueues the
+   finished sentence as a single chunk, so it gates first-audio on
+   whole-sentence synthesis exactly like `synthesize_f32()`. The genuine
+   incremental primitive is `ChatterBoxEngine._generate_streaming()` over
+   `model.generate_stream()` (`core/speech/tts.py:507`), which nothing above
+   the engine layer consumes. Sprint 2 item 1 is therefore service-layer work
+   against the engine's streaming generator, not a call-site switch — larger
+   than this log first concluded.
 2. `await speak(sentence)` blocks the token loop for each synthesis, so LLM/TTS
    overlap is lost for sentences 2..N. Hand sentences to a `SentenceTTSQueue`
    the way the HTTP path already does.
