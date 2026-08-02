@@ -113,3 +113,34 @@ a process-wide singleton shared across sessions (`core/speech/stt.py:26-50`,
 The §4.3 harness now exists and the endpoint term is measurable for the first
 time. What remains is the part only you can do: 20 spoken turns at each of three
 `silence_end_s` settings, with the cutoff tally.
+
+## F. The machine, again (2 Aug 2026)
+
+§A corrected rev2's 4080 SUPER to an RTX 5060 Laptop — read off the device,
+accurately. But its supporting inference overreached: the `torch==2.10.0+cu128`
+pin was presented as evidence the repository "knew" about Blackwell, and a cu128
+pin is equally normal on Ada. What §A actually established is which machine
+Sprint 0 ran on, not which machine the project runs on.
+
+There are two machines. Sprint 0, and §A itself, ran on the 5060 laptop
+(7.96 GB). On 2 Aug 2026 development moved to the desktop rev2 originally
+described — RTX 4080 SUPER, 16376 MiB, sm_89, driver 591.86, read off this
+device by `nvidia-smi`, which arrived with no project environment installed at
+all. **The desktop is now the primary machine for both development and
+runtime.**
+
+| §A claim | What is true now | Impact |
+|---|---|---|
+| The dev machine is an RTX 5060 Laptop, 7.96 GB | That was Sprint 0's machine. Primary is the 4080 SUPER desktop, 16 GB, as of 2 Aug 2026 | Every 8 GB-premised conclusion below relaxes; laptop feasibility becomes a secondary question, not the budget |
+| Ollama ~6 GB + ChatterBox ~2 GB is "over the line" | 8.0 GB against 16 GB is comfortable headroom | Sprint 2 Branch A (Pocket TTS on CPU) reverts from structural fix to latency/efficiency option. DoD row 4's creep allowance exists again |
+| §8.1 QLoRA fit "verify before Sprint 4 week" | Being measured empirically on this box; 4-bit r=16 on 16 GB is the regime rev2 assumed | Verification still lands (numbers beat assumptions), but the cloud-GPU fallback is unlikely to be needed |
+| Branch A "may be the only way the vision track fits" | On 16 GB the vision track has room even beside resident Ollama + ChatterBox | Advisory again, not load-bearing |
+
+What carries over unchanged: every measurement Sprint 0 committed is a laptop
+number — the harness-validation bench JSON, `peak_vram_mb` samples, and the
+§4.3 latency marks. Label desktop results as desktop results and never let
+`bench_compare.py` diff across the machine boundary as if it were a code
+change. The still-pending silence sweep now runs on the desktop, since the
+desktop is where the application will live; its report should say so. The
+laptop remains a secondary target, so where 8 GB feasibility notes exist (the
+capped QLoRA run), keep them.
