@@ -106,7 +106,7 @@ class AudioOutput:
             try:
                 stream.stop()
                 stream.close()
-            except Exception:
+            except sd.PortAudioError:
                 log.warning("Output stream close failed", exc_info=True)
             log.debug("Audio output closed")
 
