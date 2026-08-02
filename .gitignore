@@ -184,3 +184,6 @@ pip-delete-this-directory.txt
 
 # NOTE: benchmarks/results/*.json is deliberately NOT ignored —
 # committed benchmark history is the optimization record (Phase 0.75)
+
+# Unsloth writes generated trainer stubs into the CWD on import (REV3 G)
+unsloth_compiled_cache/
