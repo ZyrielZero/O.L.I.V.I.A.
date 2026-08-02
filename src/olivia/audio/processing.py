@@ -86,8 +86,10 @@ class ReferenceAudioValidator:
 
         try:
             info = sf.info(audio_path)
-        except Exception as e:
-            log.error(f"Failed to read audio file info: {e}")
+        except (sf.SoundFileError, OSError) as e:
+            # LibsndfileError for an unsupported/corrupt container, OSError if the
+            # path stopped being readable between the exists() check and here.
+            log.error(f"Failed to read audio file info: {type(e).__name__}: {e}")
             return False, [f"Cannot read file: {e}"]
 
         # Check duration
