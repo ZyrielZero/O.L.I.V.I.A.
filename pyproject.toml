@@ -174,7 +174,6 @@ convention = "google"
 "src/olivia/ui/components/chat_display.py" = ["BLE001"]   # 2
 "tools/create_dpo_pairs.py" = ["BLE001"]                  # 2
 "tools/evaluate_personality.py" = ["BLE001"]              # 2
-"src/olivia/api/routes/health.py" = ["BLE001"]            # 1
 "src/olivia/api/routes/settings.py" = ["BLE001"]          # 1
 "src/olivia/api/routes/voice.py" = ["BLE001"]             # 1
 "src/olivia/audio/output.py" = ["BLE001"]                 # 1

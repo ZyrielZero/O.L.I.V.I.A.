@@ -1,6 +1,7 @@
 """Health check endpoint."""
 
 import asyncio
+import logging
 from datetime import datetime
 from typing import Any, Coroutine, Optional, Tuple, Union
 
@@ -8,6 +9,8 @@ from fastapi import APIRouter
 
 from olivia.api import dependencies
 from olivia.api.models.common import HealthCheck, ServiceHealth
+
+log = logging.getLogger("api.health")
 
 router = APIRouter(tags=["health"])
 
@@ -78,7 +81,12 @@ async def _check_svc(
         ok = result
         msg = msg_fn() if msg_fn and ok else ("OK" if ok else "Check failed")
         return (key, ServiceHealth(name=name, status="up" if ok else "down", message=msg))
-    except Exception as e:
+    except (AttributeError, TypeError) as e:
+        # Every health_check() implementation returns a bool and handles its own
+        # failures, so what reaches here is a service object that doesn't satisfy
+        # the duck-type: a missing/renamed attribute on the service or its msg_fn.
+        # Report it as down with the message rather than dropping the service.
+        log.warning(f"{name} health check contract violation: {type(e).__name__}: {e}")
         return (key, ServiceHealth(name=name, status="down", message=str(e)))
 
 
@@ -101,11 +109,17 @@ async def health_check() -> HealthCheck:
     tts = dependencies.services.get("tts")
     state = dependencies.services.get("state")
 
+    # Kept as an ordered list so a raising check can be mapped back to the
+    # service it came from — gather() results are positional.
+    specs = [
+        (llm, "llm", "LLM (Ollama)", lambda: f"Ollama ({llm.model})"),
+        (memory, "memory", "Memory (ChromaDB)", lambda: "ChromaDB OK"),
+        (stt, "stt", "STT (Whisper)", lambda: f"Whisper {stt.model_size}"),
+        (tts, "tts", "TTS (ChatterBox)", lambda: "ChatterBox loaded"),
+    ]
+
     results = await asyncio.gather(
-        _check_svc(llm, "llm", "LLM (Ollama)", lambda: f"Ollama ({llm.model})"),
-        _check_svc(memory, "memory", "Memory (ChromaDB)", lambda: "ChromaDB OK"),
-        _check_svc(stt, "stt", "STT (Whisper)", lambda: f"Whisper {stt.model_size}"),
-        _check_svc(tts, "tts", "TTS (ChatterBox)", lambda: "ChatterBox loaded"),
+        *(_check_svc(svc, key, name, msg_fn) for svc, key, name, msg_fn in specs),
         return_exceptions=True,
     )
 
@@ -113,10 +127,18 @@ async def health_check() -> HealthCheck:
     status = "healthy"
 
     # OPT: O(n) iteration where n = number of services (typically 4-5)
-    for res in results:
+    for (_svc, key, name, _msg_fn), res in zip(specs, results):
         if isinstance(res, Exception):
-            continue
-        key, health = res
+            # A check that raised must still appear as down: dropping it would
+            # let /health report healthy while a service is crashing.
+            log.warning(
+                f"{name} health check raised: {type(res).__name__}: {res}", exc_info=res
+            )
+            health = ServiceHealth(
+                name=name, status="down", message=f"{type(res).__name__}: {res}"
+            )
+        else:
+            _key, health = res
         svc_health[key] = health
         # Treat both "down" and "timeout" as degraded/unhealthy states
         if health.status in ("down", "timeout"):

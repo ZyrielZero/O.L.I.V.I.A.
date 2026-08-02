@@ -352,3 +352,60 @@ def test_service_health_model():
     assert health.name == "Test Service"
     assert health.status == "up"
     assert health.message == "Running normally"
+
+
+# ===== _check_svc exception narrowing =====
+
+
+@pytest.mark.api
+async def test_check_svc_reports_duck_type_violation_as_down():
+    """A renamed/missing attribute surfaces as a 'down' service, not a 500."""
+    from olivia.api.routes.health import _check_svc
+
+    svc = MagicMock()
+    svc.health_check = AsyncMock(return_value=True)
+
+    def bad_msg_fn():
+        raise AttributeError("'STTService' object has no attribute 'model_sizes'")
+
+    key, health = await _check_svc(svc, "stt", "STT (Whisper)", bad_msg_fn)
+
+    assert key == "stt"
+    assert health.status == "down"
+    assert "model_sizes" in health.message
+
+
+@pytest.mark.api
+async def test_check_svc_propagates_unexpected_exception():
+    """A genuine service failure is no longer swallowed into a 'down' status."""
+    from olivia.api.routes.health import _check_svc
+
+    svc = MagicMock()
+    svc.health_check = AsyncMock(side_effect=RuntimeError("CUDA driver crashed"))
+
+    with pytest.raises(RuntimeError, match="CUDA driver crashed"):
+        await _check_svc(svc, "tts", "TTS (ChatterBox)")
+
+
+@pytest.mark.api
+def test_health_reports_crashing_service_as_down(client, mock_services):
+    """A check that raises still appears in the payload instead of vanishing."""
+    mock_services["tts"].health_check = AsyncMock(side_effect=RuntimeError("CUDA driver crashed"))
+
+    data = client.get("/health").json()
+
+    assert "tts" in data["services"]
+    assert data["services"]["tts"]["status"] == "down"
+    assert "RuntimeError" in data["services"]["tts"]["message"]
+    assert data["status"] != "healthy"
+
+
+@pytest.mark.api
+def test_health_crashing_llm_is_unhealthy(client, mock_services):
+    """The LLM is the critical service, so a raising check makes /health unhealthy."""
+    mock_services["llm"].health_check = AsyncMock(side_effect=RuntimeError("ollama died"))
+
+    data = client.get("/health").json()
+
+    assert data["services"]["llm"]["status"] == "down"
+    assert data["status"] == "unhealthy"
