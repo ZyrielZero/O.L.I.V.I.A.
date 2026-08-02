@@ -175,6 +175,4 @@ convention = "google"
 "tools/create_dpo_pairs.py" = ["BLE001"]                  # 2
 "tools/evaluate_personality.py" = ["BLE001"]              # 2
 "src/olivia/api/routes/voice.py" = ["BLE001"]             # 1
-"src/olivia/ui/components/status_indicator.py" = ["BLE001"]# 1
-"src/olivia/ui/state.py" = ["BLE001"]                     # 1
 "tests/integration/test_service_lifecycle.py" = ["BLE001"]# 1

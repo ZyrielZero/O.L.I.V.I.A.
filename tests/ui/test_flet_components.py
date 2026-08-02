@@ -260,3 +260,104 @@ def test_status_indicator_states():
     assert len(expected_states) >= 5
     assert "ready" in expected_states
     assert "error" in expected_states
+
+
+# ===== Listener isolation in StateManager._notify =====
+
+@pytest.mark.ui
+def test_state_manager_isolates_failing_listener(caplog):
+    """One raising subscriber is logged with its type and does not block the rest."""
+    from olivia.ui.state import StateManager
+
+    manager = StateManager(page=MagicMock())
+    seen = []
+
+    def exploding(_state):
+        raise ValueError("listener bug")
+
+    manager.subscribe(exploding)
+    manager.subscribe(seen.append)
+
+    with caplog.at_level("WARNING", logger="ui.state"):
+        manager.update(status="ready")
+
+    assert len(seen) == 1
+    assert seen[0].status == "ready"
+    assert "ValueError" in caplog.text
+    assert "listener bug" in caplog.text
+
+
+# ===== StatusIndicator pre-mount update guard =====
+
+@pytest.mark.ui
+async def test_status_indicator_static_state_before_mount():
+    """Settling on a static state before the control is on a page is not an error."""
+    from olivia.ui.components.status_indicator import StatusIndicator
+
+    indicator = StatusIndicator()
+    indicator.status = "ready"
+
+    indicator._start_status_animation()  # Flet raises RuntimeError until mounted
+
+    assert indicator.dot.scale == 1.0
+    assert indicator.dot.opacity == 1.0
+
+
+@pytest.mark.ui
+async def test_status_indicator_propagates_unexpected_update_error():
+    """A non-mounting failure from Flet is no longer swallowed."""
+    from olivia.ui.components.status_indicator import StatusIndicator
+
+    indicator = StatusIndicator()
+    indicator.status = "error"
+
+    def exploding_update():
+        raise ValueError("flet control API changed")
+
+    indicator.dot.update = exploding_update
+
+    with pytest.raises(ValueError, match="flet control API changed"):
+        indicator._start_status_animation()
+
+
+# ===== Settings dialog speaks the server's key vocabulary =====
+
+@pytest.mark.ui
+async def test_settings_dialog_keys_are_server_canonical():
+    """Every key the dialog emits is a real RuntimeSettings field."""
+    from olivia.api.services.settings import RuntimeSettings
+    from olivia.ui.components.settings_dialog import SettingsDialog
+
+    emitted = SettingsDialog().get_settings()
+
+    unknown = set(emitted) - set(RuntimeSettings.model_fields)
+    assert not unknown, f"dialog emits keys the server will drop: {sorted(unknown)}"
+
+
+@pytest.mark.ui
+async def test_always_listen_toggle_survives_payload_filter():
+    """Flipping Always Listen reaches PUT /api/settings under its canonical key."""
+    from olivia.ui.app import OliviaApp
+    from olivia.ui.components.settings_dialog import SettingsDialog
+    from olivia.ui.state import StateManager
+
+    # Seeded the way _open_settings() seeds it, from always_listen_enabled state.
+    dialog = SettingsDialog(always_listen=False)
+    dialog._on_toggle("always_listen", True)
+    emitted = dialog.get_settings()
+
+    sent = {}
+
+    class StubAPIClient:
+        async def update_settings(self, payload):
+            sent.update(payload)
+
+    app = object.__new__(OliviaApp)  # bypass Flet page construction
+    app.state_manager = StateManager(page=MagicMock())
+    app.api_client = StubAPIClient()
+
+    app._on_settings_close(emitted)
+    await app._settings_task
+
+    assert sent["always_listen_enabled"] is True
+    assert app.state_manager.state.always_listen_enabled is True

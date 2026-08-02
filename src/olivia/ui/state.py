@@ -1,9 +1,12 @@
 """App state management for Flet UI."""
 
+import logging
 from dataclasses import dataclass, field
 from typing import Any, Callable, List
 
 import flet as ft
+
+log = logging.getLogger("ui.state")
 
 
 @dataclass
@@ -57,8 +60,12 @@ class StateManager:
         for cb in self._listeners:
             try:
                 cb(self.state)
-            except Exception as e:
-                print(f"State listener error: {e}")
+            except Exception as e:  # noqa: BLE001 - arbitrary subscriber code; one bad listener must not stop the rest
+                log.warning(
+                    f"State listener {getattr(cb, '__qualname__', cb)} failed: "
+                    f"{type(e).__name__}: {e}",
+                    exc_info=True,
+                )
 
     def get(self, key: str) -> Any:
         """Get a state attribute, or None if it doesn't exist."""

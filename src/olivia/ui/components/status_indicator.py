@@ -161,7 +161,9 @@ class StatusIndicator(ft.Container):
                 self.dot.opacity = 1.0
                 try:
                     self.dot.update()
-                except Exception:
+                except RuntimeError:
+                    # _build() runs before the indicator is added to the page, and
+                    # Flet's Control.update() raises RuntimeError until it is.
                     pass
 
     def _get_color(self) -> str:
