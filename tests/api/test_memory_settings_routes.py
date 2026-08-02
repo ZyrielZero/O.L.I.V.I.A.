@@ -142,3 +142,39 @@ def test_put_settings_applies_tts_to_live_engine(client, monkeypatch):
         assert container.tts.config.cfg_weight == 0.3
     finally:
         reset_container()
+
+
+def test_put_settings_survives_tts_without_config(client, caplog):
+    """A TTS service with no usable .config is logged, not a 500."""
+    from olivia.api.container import get_container, reset_container
+
+    reset_container()
+    try:
+        get_container().tts = SimpleNamespace(config=None)
+
+        with caplog.at_level("WARNING", logger="api.settings_routes"):
+            resp = client.put("/api/settings", json={"tts_exaggeration": 0.9})
+
+        assert resp.status_code == 200
+        assert resp.json()["tts_exaggeration"] == 0.9
+        assert "AttributeError" in caplog.text
+    finally:
+        reset_container()
+
+
+def test_put_settings_propagates_unexpected_engine_error(client):
+    """A validating config that rejects the value is a real failure, not a warning."""
+    from olivia.api.container import get_container, reset_container
+
+    class StrictConfig:
+        def __setattr__(self, name, value):
+            raise ValueError(f"{name} out of engine range")
+
+    reset_container()
+    try:
+        get_container().tts = SimpleNamespace(config=StrictConfig())
+
+        with pytest.raises(ValueError, match="out of engine range"):
+            client.put("/api/settings", json={"tts_exaggeration": 0.9})
+    finally:
+        reset_container()

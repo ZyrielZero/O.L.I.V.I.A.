@@ -48,7 +48,10 @@ async def update_settings(update: SettingsUpdate):
         try:
             tts.config.exaggeration = new.tts_exaggeration
             tts.config.cfg_weight = new.tts_cfg_weight
-        except Exception as e:
-            log.warning(f"Could not apply TTS settings to live engine: {e}")
+        except AttributeError as e:
+            # ChatterBoxConfig is a plain dataclass, so assignment only fails when
+            # the service exposes no usable `.config` — the settings are persisted
+            # either way and take effect when the engine is next constructed.
+            log.warning(f"Could not apply TTS settings to live engine: {type(e).__name__}: {e}")
 
     return new
