@@ -124,8 +124,9 @@ class MemoryServiceProtocol(ServiceProtocol, Protocol):
 
 @runtime_checkable
 class STTServiceProtocol(ServiceProtocol, Protocol):
-    """Protocol for speech-to-text service (Whisper)."""
+    """Protocol for speech-to-text service (Whisper or Parakeet)."""
 
+    backend: str
     model_size: str
     device: str
     compute_type: str

@@ -6,9 +6,13 @@
 # CI installs `.[dev]` from pyproject.toml instead.
 # requirements.lock holds the full frozen transitive set for exact reproduction.
 #
-# Install (two steps):
+# Install (three steps):
 #   pip install -r requirements.txt
 #   pip install chatterbox-tts==0.1.6 --no-deps
+#   pip install --force-reinstall --no-deps onnxruntime-gpu==1.23.2
+#
+# The third step is only needed for the Parakeet STT backend, and it must come
+# last — see the "STT + VAD" section for why order matters.
 #
 # chatterbox-tts hard-pins torch==2.6.0, which conflicts with this project's
 # torch 2.10/cu126 stack (it runs fine on it). Its runtime dependencies are
@@ -47,6 +51,32 @@ soundfile==0.13.1
 
 # STT + VAD
 faster-whisper==1.2.1
+# Parakeet STT backend (STT_BACKEND=parakeet) — onnxruntime, not torch.
+# The [hub] extra pulls huggingface-hub, which onnx-asr uses to fetch the model
+# by name.
+#
+# The CPU `onnxruntime` wheel is not optional and not ours to drop: chromadb,
+# faster-whisper and silero-vad each require it by name. It is pinned here so
+# the transitive resolution can't drift.
+#
+# `onnxruntime-gpu` is the SAME import package shipped as a second distribution
+# — a superset that adds the CUDA execution provider. Installing both leaves
+# whichever pip wrote LAST in control of the shared pybind module, so if the CPU
+# wheel lands last, CUDAExecutionProvider vanishes from get_available_providers()
+# entirely. That is why onnxruntime-gpu is deliberately NOT listed here (pip
+# gives no ordering guarantee within a requirements file) and is instead a
+# force-reinstall step after this file — see the header. Keep both at the same
+# version; a mismatched pair splices two builds together.
+#
+# 1.23.2 is a ceiling, not a stale pin: onnxruntime-gpu 1.24+ is built against
+# CUDA 13 (it loads cublasLt64_13.dll and demands cuDNN 9), while this stack is
+# CUDA 12.8 per the header. On 1.28.0 the CUDA provider fails to load and
+# onnxruntime silently falls back to CPU — get_available_providers() still
+# advertises CUDAExecutionProvider, so only the live session reports the truth
+# (which is what ParakeetEngine._detect_active_provider reads back).
+# Do not raise this without moving the whole stack to CUDA 13.
+onnx-asr[hub]==0.12.0
+onnxruntime==1.23.2
 # av 18.x DLLs are blocked by Windows Application Control on this machine
 av==16.1.0
 silero-vad==5.1.2

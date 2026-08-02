@@ -2,13 +2,14 @@
 
 import asyncio
 import logging
-from typing import Optional
+from typing import Optional, Union
 
 import numpy as np
 
 from olivia.api.errors import ServiceInitializationError, TranscriptionError
 from olivia.audio.convert import bytes_to_numpy_audio, numpy_audio_to_float
 from olivia.core.speech.stt import STTEngine
+from olivia.core.speech.stt_parakeet import ParakeetEngine
 
 log = logging.getLogger("api.stt")
 
@@ -17,35 +18,78 @@ log = logging.getLogger("api.stt")
 _TRANSCRIBE_TIMEOUT_S = 30.0
 _INIT_TIMEOUT_S = 60.0  # Model loading can take up to 60s on slow disks
 
+WHISPER_BACKEND = "whisper"
+PARAKEET_BACKEND = "parakeet"
+VALID_BACKENDS = (WHISPER_BACKEND, PARAKEET_BACKEND)
+
+STTEngineType = Union[STTEngine, ParakeetEngine]
+
 
 class STTService:
-    """Async wrapper for faster-whisper STT."""
+    """Async wrapper around a speech-to-text engine.
+
+    Two backends are supported and share the `transcribe_audio()` contract:
+    `whisper` (faster-whisper) and `parakeet` (onnx-asr on onnxruntime).
+    `model_size` and `compute_type` are whisper-only and ignored by parakeet.
+    """
 
     def __init__(
-        self, model_size: str = "small.en", device: str = "cuda", compute_type: str = "float16"
+        self,
+        model_size: str = "small.en",
+        device: str = "cuda",
+        compute_type: str = "float16",
+        backend: str = WHISPER_BACKEND,
     ):
+        backend_normalized = backend.lower()
+        if backend_normalized not in VALID_BACKENDS:
+            raise ValueError(f"backend must be one of {VALID_BACKENDS}, got {backend!r}")
+
+        self.backend = backend_normalized
         self.model_size = model_size
         self.device = device
         self.compute_type = compute_type
-        self._engine: Optional[STTEngine] = None
+        self._engine: Optional[STTEngineType] = None
+
+    def _build_engine(self) -> STTEngineType:
+        """Construct the engine for the configured backend, unloaded.
+
+        Returns:
+            An engine instance matching `self.backend`.
+        """
+        if self.backend == PARAKEET_BACKEND:
+            return ParakeetEngine(device=self.device)
+        return STTEngine(
+            model_size=self.model_size, device=self.device, compute_type=self.compute_type
+        )
+
+    def _engine_label(self) -> str:
+        """Return the loaded model's identifier for logging.
+
+        Returns:
+            The whisper model size or the parakeet model name; "unloaded" if no
+            engine has been built yet.
+        """
+        if self._engine is None:
+            return "unloaded"
+        if isinstance(self._engine, ParakeetEngine):
+            return self._engine.model_name
+        return self._engine.model_size
 
     async def initialize(self) -> None:
-        """Load Whisper model with timeout protection.
+        """Load the configured STT model with timeout protection.
 
         OPT: Timeout prevents hanging during model download or disk I/O issues.
         Uses wait_for() which raises TimeoutError on expiration.
         """
         loop = asyncio.get_event_loop()
 
-        def _load() -> STTEngine:
+        def _load() -> STTEngineType:
             try:
-                eng = STTEngine(
-                    model_size=self.model_size, device=self.device, compute_type=self.compute_type
-                )
+                eng = self._build_engine()
                 eng.load_model()
                 return eng
             except Exception as e:
-                log.error(f"Whisper load failed: {e}")
+                log.error(f"{self.backend} load failed: {e}")
                 raise ServiceInitializationError(f"STT init failed: {e}")
 
         try:
@@ -54,7 +98,7 @@ class STTService:
                 loop.run_in_executor(None, _load),
                 timeout=_INIT_TIMEOUT_S,
             )
-            log.info(f"STT ready: {self.model_size}")
+            log.info(f"STT ready: backend={self.backend} model={self._engine_label()}")
         except asyncio.TimeoutError:
             raise ServiceInitializationError(f"STT init timed out after {_INIT_TIMEOUT_S}s")
         except Exception as e:

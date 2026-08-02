@@ -95,6 +95,7 @@ async def _lazy_load_stt() -> None:
             model_size=cfg.STT_MODEL_SIZE,
             device=cfg.STT_DEVICE,
             compute_type=cfg.STT_COMPUTE_TYPE,
+            backend=cfg.STT_BACKEND,
         )
         await stt.initialize()
         get_container().stt = stt

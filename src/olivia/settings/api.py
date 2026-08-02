@@ -14,6 +14,7 @@ from pydantic_settings import BaseSettings
 _VALID_LOG_LEVELS: Set[str] = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 _VALID_DEVICES: Set[str] = {"cuda", "cpu", "auto"}
 _VALID_COMPUTE_TYPES: Set[str] = {"float16", "float32", "int8", "int8_float16"}
+_VALID_STT_BACKENDS: Set[str] = {"whisper", "parakeet"}
 _VALID_STT_MODELS: Set[str] = {
     "tiny",
     "tiny.en",
@@ -58,6 +59,9 @@ class APIConfig(BaseSettings):
     OLLAMA_HOST: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "olivia-finetuned"
 
+    # STT_MODEL_SIZE and STT_COMPUTE_TYPE apply to the whisper backend only;
+    # the parakeet backend ignores both (its ONNX export is a single fixed model).
+    STT_BACKEND: str = "whisper"
     STT_MODEL_SIZE: str = "small.en"
     STT_DEVICE: str = "cuda"
     STT_COMPUTE_TYPE: str = "float16"
@@ -105,6 +109,15 @@ class APIConfig(BaseSettings):
         v_lower = v.lower()
         if v_lower not in _VALID_DEVICES:
             raise ValueError(f"Device must be one of {_VALID_DEVICES}, got {v}")
+        return v_lower
+
+    @field_validator("STT_BACKEND")
+    @classmethod
+    def validate_stt_backend(cls, v: str) -> str:
+        """Ensure the STT backend is one of the implemented engines."""
+        v_lower = v.lower()
+        if v_lower not in _VALID_STT_BACKENDS:
+            raise ValueError(f"STT_BACKEND must be one of {_VALID_STT_BACKENDS}, got {v}")
         return v_lower
 
     @field_validator("STT_COMPUTE_TYPE")
