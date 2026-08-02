@@ -317,3 +317,99 @@ def test_payload_without_context():
     options = payload["options"]
     assert options["temperature"] == GEN_PARAMS["temperature"]
     assert options["num_predict"] == GEN_PARAMS["num_predict"]
+
+
+# ===== chat_simple_async failure modes =====
+
+
+class _FakeResponse:
+    """Minimal httpx.Response stand-in for the one-off chat helper."""
+
+    def __init__(self, payload):
+        self._payload = payload
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self._payload
+
+
+class _FakeClientCM:
+    """Async context manager yielding a client whose post() is scripted."""
+
+    def __init__(self, result):
+        self._result = result
+
+    async def __aenter__(self):
+        client = MagicMock()
+
+        async def post(*_args, **_kwargs):
+            if isinstance(self._result, Exception):
+                raise self._result
+            return self._result
+
+        client.post = post
+        return client
+
+    async def __aexit__(self, *_exc):
+        return False
+
+
+@pytest.mark.unit
+async def test_chat_simple_async_returns_empty_on_transport_failure(monkeypatch):
+    """An unreachable Ollama degrades to an empty reply."""
+    from olivia.core.llm import ollama_client
+
+    monkeypatch.setattr(
+        ollama_client.httpx,
+        "AsyncClient",
+        lambda **_kw: _FakeClientCM(httpx.ConnectError("connection refused")),
+    )
+
+    assert await ollama_client.chat_simple_async("hello") == ""
+
+
+@pytest.mark.unit
+async def test_chat_simple_async_returns_empty_on_http_status_error(monkeypatch):
+    """A non-2xx status degrades to an empty reply."""
+    from olivia.core.llm import ollama_client
+
+    request = httpx.Request("POST", "http://localhost:11434/api/chat")
+    error = httpx.HTTPStatusError(
+        "404", request=request, response=httpx.Response(404, request=request)
+    )
+    monkeypatch.setattr(
+        ollama_client.httpx, "AsyncClient", lambda **_kw: _FakeClientCM(error)
+    )
+
+    assert await ollama_client.chat_simple_async("hello") == ""
+
+
+@pytest.mark.unit
+async def test_chat_simple_async_propagates_unexpected_response_shape(monkeypatch):
+    """A 200 whose body lacks message.content is a contract bug, not an empty reply."""
+    from olivia.core.llm import ollama_client
+
+    monkeypatch.setattr(
+        ollama_client.httpx,
+        "AsyncClient",
+        lambda **_kw: _FakeClientCM(_FakeResponse({"response": "wrong key"})),
+    )
+
+    with pytest.raises(KeyError, match="message"):
+        await ollama_client.chat_simple_async("hello")
+
+
+@pytest.mark.unit
+async def test_chat_simple_async_returns_content_on_success(monkeypatch):
+    """The happy path still strips and returns the assistant content."""
+    from olivia.core.llm import ollama_client
+
+    monkeypatch.setattr(
+        ollama_client.httpx,
+        "AsyncClient",
+        lambda **_kw: _FakeClientCM(_FakeResponse({"message": {"content": "  hi  "}})),
+    )
+
+    assert await ollama_client.chat_simple_async("hello") == "hi"

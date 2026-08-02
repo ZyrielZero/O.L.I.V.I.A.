@@ -233,6 +233,9 @@ async def chat_simple_async(
             r = await c.post(f"{host}/api/chat", json=payload)
             r.raise_for_status()
             return r.json()["message"]["content"].strip()
-    except Exception as e:
-        log.error(f"chat_simple_async failed: {e}")
+    except (httpx.HTTPError, json.JSONDecodeError) as e:
+        # Transport, status and framing failures degrade to an empty reply.
+        # A well-formed response with the wrong shape (KeyError/TypeError from
+        # ["message"]["content"]) is a contract bug and is left to propagate.
+        log.error(f"chat_simple_async failed: {type(e).__name__}: {e}")
         return ""
